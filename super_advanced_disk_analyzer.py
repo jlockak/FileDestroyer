@@ -3,11 +3,10 @@ import shutil
 import threading
 import queue
 import json
-import time
 import socket
 import webbrowser
-import tkinter as tk
-from tkinter import filedialog
+import subprocess
+import sys
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
@@ -144,10 +143,10 @@ HTML_TEMPLATE = """
                 
                 <div class="p-4 bg-gray-950/50 flex space-x-3">
                     <button id="btn-trash" onclick="executeDelete(false)" disabled class="flex-1 bg-gray-800 text-gray-400 hover:text-white hover:bg-orange-600 disabled:opacity-50 disabled:cursor-not-allowed py-2.5 rounded-lg text-sm font-semibold transition-colors border border-gray-700">
-                        Trash All
+                        Send To Trash
                     </button>
                     <button id="btn-delete" onclick="executeDelete(true)" disabled class="flex-1 bg-red-900/60 text-red-300 hover:text-white hover:bg-red-600 disabled:opacity-50 disabled:cursor-not-allowed py-2.5 rounded-lg text-sm font-semibold transition-colors border border-red-900/50">
-                        Delete Perm
+                        Delete
                     </button>
                 </div>
             </div>
@@ -214,7 +213,14 @@ HTML_TEMPLATE = """
         // Trigger native folder picker via backend
         async function requestScan() {
             console.log("[FRONTEND] 'Select Directory' button clicked. Requesting scan...");
+            
+            // Give visual feedback immediately since OS native dialogs can take a second to spawn
+            document.getElementById('btn-scan').classList.add('opacity-50', 'cursor-wait');
+            
             const res = await fetchAPI('/api/select_dir', { method: 'POST' });
+            
+            document.getElementById('btn-scan').classList.remove('opacity-50', 'cursor-wait');
+            
             if (res && res.status === "scanning") {
                 console.log("[FRONTEND] Scan successfully started on backend.");
                 startPolling();
@@ -585,10 +591,47 @@ class DiskScanner:
 
 # Global shared state
 scanner = DiskScanner()
-ui_task_queue = queue.Queue()
 
 # ==========================================
-# 3. BACKEND: LOCAL HTTP API SERVER
+# 3. OS NATIVE DIALOG INTEGRATION
+# ==========================================
+def get_native_directory():
+    """Spawns an OS-native folder picker to avoid awkward Tkinter background windows."""
+    try:
+        if sys.platform == 'darwin': # macOS
+            # Binds the dialog directly to the active web browser!
+            script = '''
+            tell application (path to frontmost application as text)
+                set theFolder to choose folder with prompt "Select Directory to Scan:"
+                POSIX path of theFolder
+            end tell
+            '''
+            result = subprocess.run(['osascript', '-e', script], capture_output=True, text=True)
+            return result.stdout.strip() if result.stdout else None
+            
+        elif sys.platform == 'win32': # Windows
+            # Uses native Windows Shell COM object via PowerShell (silent execution)
+            ps_script = '''
+            $app = New-Object -com Shell.Application
+            $folder = $app.BrowseForFolder(0, "Select Directory to Scan", 0, 0)
+            if ($folder) { Write-Output $folder.Self.Path }
+            '''
+            # CREATE_NO_WINDOW flag (0x08000000) prevents the brief console flash on Windows
+            result = subprocess.run(["powershell", "-Command", ps_script], capture_output=True, text=True, creationflags=0x08000000)
+            return result.stdout.strip() if result.stdout else None
+            
+        else: # Linux / Generic Fallback
+            # Run Tkinter in a disposable isolated subprocess
+            py_script = "import tkinter as tk, tkinter.filedialog as fd; root=tk.Tk(); root.attributes('-topmost', True); root.withdraw(); print(fd.askdirectory()); root.destroy()"
+            result = subprocess.run([sys.executable, "-c", py_script], capture_output=True, text=True)
+            return result.stdout.strip() if result.stdout else None
+            
+    except Exception as e:
+        print(f"[BACKEND: ERROR] Native dialog failed: {e}")
+        return None
+
+# ==========================================
+# 4. BACKEND: LOCAL HTTP API SERVER
 # ==========================================
 def get_chart_data(node, current_depth=0, max_depth=2):
     """Recursively formats node data for ECharts Sunburst format."""
@@ -703,29 +746,10 @@ class WebAppAPIHandler(BaseHTTPRequestHandler):
         
         # 4. Trigger Native File Picker
         if parsed_url.path == '/api/select_dir':
-            print(f"[BACKEND: API] Received /api/select_dir POST request. Queuing Tkinter dialog...")
+            print(f"[BACKEND: API] Received /api/select_dir POST request. Opening OS native dialog...")
             
-            # Run dialog securely in the main Tkinter thread via queue
-            response_queue = queue.Queue()
-            def open_dialog():
-                print("[BACKEND: UI THREAD] Forcing hidden root window to front...")
-                # The previous 'alpha 0.0' trick made the dialog completely transparent (invisible) on macOS/some Windows!
-                # Instead, we keep the root withdrawn but force its topmost attribute, which the native dialog inherits to snap over the browser.
-                root.attributes('-topmost', True)
-                root.focus_force() 
-                
-                print("[BACKEND: UI THREAD] Opening filedialog.askdirectory()...")
-                d = filedialog.askdirectory(title="Select Directory to Scan")
-                print(f"[BACKEND: UI THREAD] Dialog returned path: '{d}'")
-                
-                root.attributes('-topmost', False)
-                response_queue.put(d)
-                
-            ui_task_queue.put(open_dialog)
-            
-            # Block HTTP thread until Tkinter is done
-            print("[BACKEND: API] Waiting for UI thread to return directory selection...")
-            directory = response_queue.get()
+            # Block the HTTP thread while the user selects a directory natively
+            directory = get_native_directory()
             
             if directory:
                 scanner.start_scan(directory)
@@ -793,41 +817,28 @@ def find_free_port():
         s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         return s.getsockname()[1]
 
-def process_ui_tasks(root):
-    """Runs safely on the main thread, executing UI tasks sent from the HTTP server."""
-    try:
-        while True:
-            task = ui_task_queue.get_nowait()
-            print("[BACKEND: MAIN THREAD] Executing queued UI task...")
-            task()
-    except queue.Empty:
-        pass
-    root.after(100, lambda: process_ui_tasks(root))
-
 # ==========================================
-# 4. STARTUP BOOTSTRAPPER
+# 5. STARTUP BOOTSTRAPPER
 # ==========================================
 if __name__ == "__main__":
     print("\n--- Disk Analyzer Pro (Web Engine) ---")
     
-    # 1. Create a hidden Tkinter window (required to open native file dialogs safely)
-    root = tk.Tk()
-    root.withdraw()
-    
-    # 2. Start the local API server on a background thread
+    # 1. Start the local API server
     port = find_free_port()
     server = HTTPServer(('localhost', port), WebAppAPIHandler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
     
     print(f"Backend Server running securely on http://localhost:{port}")
     if not SEND2TRASH_AVAILABLE:
         print("Note: 'send2trash' not installed. Deletions will bypass the recycle bin.")
         print("Run 'python -m pip install send2trash' to enable safe deletion.")
         
-    # 3. Open the UI in the user's default web browser
+    # 2. Open the UI in the user's default web browser
     webbrowser.open(f"http://localhost:{port}")
     
-    # 4. Start the Tkinter mainloop to listen for dialog requests
-    print("[BACKEND] Starting Tkinter mainloop. Waiting for web requests...")
-    root.after(100, lambda: process_ui_tasks(root))
-    root.mainloop()
+    # 3. Block main thread and serve forever (no Tkinter required!)
+    print("[BACKEND] Web Engine running. Press Ctrl+C to stop.")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\n[BACKEND] Shutting down server gracefully...")
+        server.server_close()

@@ -3,6 +3,7 @@ import shutil
 import threading
 import queue
 import json
+import math
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
@@ -213,7 +214,8 @@ class DiskAnalyzerApp:
             self.ax.axis('off') 
             self.canvas = FigureCanvasTkAgg(self.fig, master=self.chart_frame)
             self.canvas.get_tk_widget().pack(fill=tk.BOTH, expand=True)
-            self.canvas.mpl_connect('pick_event', self.on_chart_pick)
+            # Replaced mpl_connect with Tkinter native bind
+            self.canvas.mpl_connect('button_press_event', self.on_canvas_click)
         else:
             msg = f"Chart disabled due to import error:\n{MATPLOTLIB_ERROR}\n\nMake sure matplotlib is installed:\npython -m pip install matplotlib"
             ttk.Label(self.chart_frame, text=msg, justify=tk.CENTER).pack(expand=True)
@@ -451,17 +453,6 @@ class DiskAnalyzerApp:
             self.btn_queue.config(state=tk.DISABLED)
 
     # --- CHART & DETAILS RENDERING ---
-    def _extract_wedges(self, pie_result):
-        """Robustly flattens matplotlib responses by class name instead of instance type to avoid aliasing bugs."""
-        wedges = []
-        def flatten(item):
-            if isinstance(item, (list, tuple)):
-                for sub in item:
-                    flatten(sub)
-            elif item.__class__.__name__ == 'Wedge':
-                wedges.append(item)
-        flatten(pie_result)
-        return wedges
 
     def update_header_view(self, node):
         """Updates the smart header with the current folder's path and size."""
@@ -510,10 +501,12 @@ class DiskAnalyzerApp:
             
         self.details_title.config(text=f"Contents of: {node.name}")
             
-        # File View (Solid Circle)
+        # --- 1. FILE VIEW FIX ---
         if not node.is_dir:
-            pie_result = self.ax.pie([1], colors=[file_color], radius=0.6, wedgeprops=dict(picker=5))
-            wedges = self._extract_wedges(pie_result)
+            pie_result = self.ax.pie([1], colors=[file_color], radius=0.6)
+            
+            # DIRECT EXTRACTION: The wedges are always the first item returned
+            wedges = pie_result[0] 
             
             if wedges:
                 self.wedge_to_node[wedges[0]] = node.parent
@@ -552,9 +545,12 @@ class DiskAnalyzerApp:
             sizes.append(other_size)
             plotted_nodes.append(None) 
             
+        # --- 2. FOLDER VIEW FIX ---
         if sizes:
-            pie_result = self.ax.pie(sizes, startangle=90, wedgeprops=dict(width=0.6, edgecolor=bg_color, picker=5))
-            wedges = self._extract_wedges(pie_result)
+            pie_result = self.ax.pie(sizes, startangle=90, wedgeprops=dict(width=0.6, edgecolor=bg_color))
+            
+            # DIRECT EXTRACTION: The wedges are always the first item returned
+            wedges = pie_result[0] 
                                         
             if wedges:
                 for wedge, child_node in zip(wedges, plotted_nodes):
@@ -562,7 +558,7 @@ class DiskAnalyzerApp:
                         self.wedge_to_node[wedge] = child_node
             
             if node.parent:
-                self.center_circle = patches.Circle((0,0), 0.4, color=alt_bg, picker=5)
+                self.center_circle = patches.Circle((0,0), 0.4, color=alt_bg)
                 self.ax.add_patch(self.center_circle)
                 self.center_circle_node = node.parent
                 self.ax.text(0, 0, "⮤ Go Up", ha='center', va='center', color=fg_color, fontweight='bold', fontsize=10)
@@ -573,18 +569,57 @@ class DiskAnalyzerApp:
             
         self.canvas.draw()
 
-    def on_chart_pick(self, event):
-        """Native matplotlib hit-testing resolving to our mapped artist slices."""
-        artist = event.artist
-        target_node = None
+    def on_canvas_click(self, event):
+        """Combined approach: Matplotlib click trigger + Native geometry math."""
+        print(f"\n--- DEBUG: CLICK DETECTED at x={event.x}, y={event.y} ---")
         
-        if artist in self.wedge_to_node:
-            target_node = self.wedge_to_node[artist]
-        elif hasattr(self, 'center_circle') and artist == self.center_circle:
-            target_node = self.center_circle_node
-            
-        if target_node: 
-            self.navigate_to_node(target_node)
+        if not MATPLOTLIB_AVAILABLE or not self.current_selected_node:
+            return
+
+        if not event.inaxes or event.xdata is None or event.ydata is None:
+            print("DEBUG: Click was outside the pie chart axes.")
+            return
+
+        data_x, data_y = event.xdata, event.ydata
+        distance = math.hypot(data_x, data_y)
+        print(f"DEBUG: Data Coords: x={data_x:.2f}, y={data_y:.2f} | Radius: {distance:.2f}")
+
+        if distance <= 0.4:
+            print("DEBUG: Center circle clicked!")
+            if hasattr(self, 'center_circle_node') and self.center_circle_node:
+                self.navigate_to_node(self.center_circle_node)
+            return
+
+        if 0.4 < distance <= 1.0:
+            angle = math.degrees(math.atan2(data_y, data_x))
+            if angle < 0:
+                angle += 360
+                
+            print(f"DEBUG: Wedge area clicked at angle {angle:.1f}")
+
+            if hasattr(self, 'wedge_to_node'):
+                print(f"DEBUG: Known interactive wedges to check: {len(self.wedge_to_node)}")
+                
+                if len(self.wedge_to_node) == 0:
+                    print("DEBUG: ERROR - The wedge list is empty! The extractor is still failing.")
+                
+                for wedge, node in self.wedge_to_node.items():
+                    theta1 = wedge.theta1 % 360
+                    theta2 = wedge.theta2 % 360
+                    
+                    print(f"DEBUG: Checking folder '{node.name}' | theta1={theta1:.1f}, theta2={theta2:.1f}")
+
+                    if theta1 <= theta2:
+                        in_wedge = theta1 <= angle <= theta2
+                    else:
+                        in_wedge = (theta1 <= angle <= 360) or (0 <= angle <= theta2)
+
+                    if in_wedge:
+                        print(f"DEBUG: Match found! Navigating to {node.name}")
+                        self.navigate_to_node(node)
+                        return
+                        
+                print("DEBUG: No match found! You either clicked the 'Other' slice (which can't be navigated into) or the math missed.")
 
     def on_details_double_click(self, event):
         item_id = self.details_tree.focus()

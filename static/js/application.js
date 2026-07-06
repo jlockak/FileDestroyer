@@ -279,14 +279,7 @@ function renderChart(data, animate) {
             radius: ['20%', '90%'],
             itemStyle: { borderRadius: 4, borderWidth: 2, borderColor: '#030712' },
             label: {
-                show: true,
-                formatter: function (param) {
-                    return param.treePathInfo.length > 1 && param.value > (data.size * 0.03) ? param.name : '';
-                },
-                color: '#ffffff',
-                textBorderColor: 'rgba(0,0,0,0.8)',
-                textBorderWidth: 2,
-                fontSize: 11
+                show: false
             },
             color: ['#3b82f6', '#8b5cf6', '#ec4899', '#f43f5e', '#f59e0b', '#10b981', '#06b6d4', '#6366f1'],
             animationDurationUpdate: animate ? 700 : 0
@@ -511,4 +504,3 @@ window.onload = () => {
     initChart();
     initDragAndDrop();
 };
-

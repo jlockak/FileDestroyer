@@ -49,6 +49,7 @@ HTML_TEMPLATE = """
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>File Destroyer</title>
+    <!-- Offline Assets -->
     <script src="/static/js/tailwind.js"></script>
     <script src="/static/js/echarts.min.js"></script>
     <script>
@@ -85,7 +86,8 @@ HTML_TEMPLATE = """
 </head>
 <body class="bg-gray-950 text-gray-200 h-screen w-screen flex flex-col overflow-hidden font-sans select-none relative">
 
-    <header class="bg-gray-900 border-b border-gray-800 p-4 shadow-lg flex justify-between items-center z-10">
+    <!-- Top Navigation Bar (Draggable in PyWebView) -->
+    <header class="pywebview-drag cursor-move bg-gray-900 border-b border-gray-800 p-4 shadow-lg flex justify-between items-center z-10">
         <div class="flex items-center space-x-3">
             <img src="/static/images/icon.svg" class="w-8 h-8" alt="App Icon"/>
             <h1 class="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-purple-400 tracking-wide">File Destroyer</h1>
@@ -96,21 +98,24 @@ HTML_TEMPLATE = """
                 <span id="status-text">Scanning...</span>
             </div>
             
-            <button id="btn-dupes" onclick="openDupeModal()" disabled class="bg-gray-800 hover:bg-gray-700 text-gray-300 disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2 rounded-lg font-medium text-sm transition-all shadow-lg flex items-center space-x-2 border border-gray-700">
+            <button id="btn-dupes" onclick="openDupeModal()" disabled class="pywebview-no-drag bg-gray-800 hover:bg-gray-700 text-gray-300 disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2 rounded-lg font-medium text-sm transition-all shadow-lg flex items-center space-x-2 border border-gray-700">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
                 <span>Find Duplicates</span>
             </button>
 
-            <button id="btn-scan" onclick="requestScan()" class="bg-blue-600/90 hover:bg-blue-500 text-white px-5 py-2 rounded-lg font-medium text-sm transition-all shadow-lg shadow-blue-900/50 flex items-center space-x-2">
+            <button id="btn-scan" onclick="requestScan()" class="pywebview-no-drag bg-blue-600/90 hover:bg-blue-500 text-white px-5 py-2 rounded-lg font-medium text-sm transition-all shadow-lg shadow-blue-900/50 flex items-center space-x-2">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
                 <span>Select Directory</span>
             </button>
         </div>
     </header>
 
+    <!-- Main Workspace -->
     <main class="flex-1 flex overflow-hidden">
+        <!-- Left: Interactive Sunburst Chart -->
         <div class="flex-1 relative flex flex-col items-center justify-center bg-gray-950 p-4">
             
+            <!-- Breadcrumbs / Navigation -->
             <div class="absolute top-6 left-6 z-10 flex space-x-2 items-center bg-gray-900/80 p-2 px-4 rounded-full border border-gray-700 shadow-xl backdrop-blur-sm hidden" id="nav-overlay">
                 <button onclick="goUp()" class="text-blue-400 hover:text-blue-300 flex items-center text-sm font-semibold pr-3 border-r border-gray-700 transition-colors">
                     <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
@@ -119,16 +124,20 @@ HTML_TEMPLATE = """
                 <div id="current-path" class="text-xs text-gray-400 font-mono tracking-tight pl-2 truncate max-w-lg"></div>
             </div>
 
+            <!-- Welcome / Empty State -->
             <div id="empty-state" class="text-center text-gray-500 flex flex-col items-center space-y-4">
                 <svg class="w-24 h-24 text-gray-800" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 002-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
                 <h2 class="text-xl font-medium">No Drive Selected</h2>
                 <p class="text-sm">Click 'Select Directory' to begin analyzing your storage.</p>
             </div>
 
+            <!-- ECharts Container -->
             <div id="chart-container" class="w-full h-full opacity-0 transition-opacity duration-700" style="min-height: 400px;"></div>
         </div>
 
+        <!-- Right: Details & Queue Sidebar -->
         <div class="w-96 glass-panel flex flex-col shadow-2xl relative z-20">
+            <!-- Details Panel (Top) -->
             <div class="flex-1 flex flex-col overflow-hidden">
                 <div class="p-5 border-b border-gray-800 bg-gray-900/50">
                     <h2 id="details-title" class="text-lg font-bold text-gray-100 truncate">Contents</h2>
@@ -137,8 +146,9 @@ HTML_TEMPLATE = """
                 <div id="details-list" class="flex-1 overflow-y-auto p-2 space-y-1"></div>
             </div>
 
-            <div class="h-[40%] flex flex-col border-t border-gray-800 bg-gray-900/80 shadow-[0_-10px_20px_rgba(0,0,0,0.2)]">
-                <div class="p-4 border-b border-gray-800 flex justify-between items-center">
+            <!-- Delete Queue (Bottom) - Now an ID for Drag & Drop -->
+            <div id="queue-container" class="h-[40%] flex flex-col border-t-2 border-gray-800 bg-gray-900/80 shadow-[0_-10px_20px_rgba(0,0,0,0.2)] transition-colors duration-200">
+                <div class="p-4 border-b border-gray-800 flex justify-between items-center pointer-events-none">
                     <h2 class="text-sm font-bold text-red-400 flex items-center uppercase tracking-wider">
                         <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
                         Queue (<span id="queue-count">0</span>)
@@ -155,6 +165,7 @@ HTML_TEMPLATE = """
         </div>
     </main>
 
+    <!-- Duplicate Finder Modal -->
     <div id="dupe-modal" class="fixed inset-0 bg-black/80 z-50 hidden flex justify-center items-center backdrop-blur-sm">
         <div class="bg-gray-900 border border-gray-700 w-11/12 max-w-5xl h-[85vh] rounded-xl shadow-2xl flex flex-col">
             <div class="p-5 border-b border-gray-800 flex justify-between items-center bg-gray-850 rounded-t-xl">
@@ -170,10 +181,12 @@ HTML_TEMPLATE = """
                 </button>
             </div>
             <div class="p-6 flex-1 overflow-y-auto" id="dupe-content">
-                </div>
+                <!-- Content injected via JS -->
+            </div>
         </div>
     </div>
 
+    <!-- Javascript Logic -->
     <script>
         let myChart = null;
         let isScanning = false;
@@ -184,15 +197,123 @@ HTML_TEMPLATE = """
         let parentNodeId = null;
         let deleteQueue = new Map();
 
+        // Custom variables for ECharts Drag & Drop integration
+        let chartDragData = null;
+        let dragGhost = null;
+        let startX = 0, startY = 0;
+        let isDragging = false;
+
         function initChart() {
             const chartDom = document.getElementById('chart-container');
             myChart = echarts.init(chartDom, 'dark');
             window.addEventListener('resize', () => myChart.resize());
+            
+            // 1. Chart Mousedown (Detect potential drag start)
+            myChart.on('mousedown', function(params) {
+                if (params.data && params.data.nodeId) {
+                    chartDragData = params.data;
+                    startX = params.event.event.clientX;
+                    startY = params.event.event.clientY;
+                    isDragging = false;
+                }
+            });
+
+            // 2. Chart Click (Only navigate if it wasn't a drag event)
             myChart.on('click', function(params) {
+                if (isDragging) return; // Cancel click event if we dragged it!
                 if (params.data && params.data.nodeId) {
                     loadNode(params.data.nodeId);
                 }
             });
+
+            // 3. Global Mouse Move (Handle floating drag ghost)
+            window.addEventListener('mousemove', (e) => {
+                if (chartDragData && e.buttons === 1) { // Left mouse button held
+                    if (e.cancelable) e.preventDefault(); // Safely stop native drag / text selection
+                    
+                    const dist = Math.hypot(e.clientX - startX, e.clientY - startY);
+                    if (dist > 5) {
+                        isDragging = true;
+                        
+                        // Create the floating label if it doesn't exist
+                        if (!dragGhost) {
+                            dragGhost = document.createElement('div');
+                            dragGhost.className = 'fixed pointer-events-none z-[100] bg-red-900/90 text-white px-3 py-2 rounded shadow-2xl text-sm font-bold flex items-center space-x-2 border border-red-500';
+                            dragGhost.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg><span>Queue: ${chartDragData.name}</span>`;
+                            document.body.appendChild(dragGhost);
+                        }
+                        
+                        // Follow the cursor
+                        dragGhost.style.left = (e.clientX + 15) + 'px';
+                        dragGhost.style.top = (e.clientY + 15) + 'px';
+
+                        // Check if hovering over the Queue Target container
+                        const qc = document.getElementById('queue-container');
+                        const rect = qc.getBoundingClientRect();
+                        if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) {
+                            qc.classList.add('bg-gray-800', 'border-red-500/70');
+                        } else {
+                            qc.classList.remove('bg-gray-800', 'border-red-500/70');
+                        }
+                    }
+                } else {
+                    cleanupCustomDrag();
+                }
+            }, { passive: false }); // Ensure we are allowed to preventDefault
+
+            // 4. Global Mouse Up (Trigger Drop)
+            window.addEventListener('mouseup', (e) => {
+                if (isDragging && chartDragData && dragGhost) {
+                    const qc = document.getElementById('queue-container');
+                    const rect = qc.getBoundingClientRect();
+                    // If dropped directly into the queue box
+                    if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) {
+                        addToQueue(chartDragData.nodeId, chartDragData.name, chartDragData.value, chartDragData.path || chartDragData.name);
+                    }
+                }
+                cleanupCustomDrag();
+                // Delay resetting drag state slightly so the ECharts click event fires cleanly
+                setTimeout(() => { isDragging = false; }, 50);
+            });
+        }
+        
+        function cleanupCustomDrag() {
+            if (dragGhost) {
+                dragGhost.remove();
+                dragGhost = null;
+            }
+            chartDragData = null;
+            const qc = document.getElementById('queue-container');
+            if (qc) qc.classList.remove('bg-gray-800', 'border-red-500/70');
+        }
+
+        // HTML5 Drag and Drop for the Details List
+        function initDragAndDrop() {
+            const qc = document.getElementById('queue-container');
+
+            qc.ondragover = (e) => {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'copy';
+                qc.classList.add('bg-gray-800', 'border-red-500/70');
+            };
+
+            qc.ondragleave = (e) => {
+                qc.classList.remove('bg-gray-800', 'border-red-500/70');
+            };
+
+            qc.ondrop = (e) => {
+                e.preventDefault();
+                qc.classList.remove('bg-gray-800', 'border-red-500/70');
+                const dataStr = e.dataTransfer.getData('application/json');
+                if (dataStr) {
+                    try {
+                        const item = JSON.parse(dataStr);
+                        addToQueue(item.id, item.name, item.size, item.path);
+                    } catch(err) {
+                        console.error("Drop Error:", err);
+                    }
+                }
+            };
         }
 
         async function fetchAPI(endpoint, options = {}) {
@@ -294,7 +415,21 @@ HTML_TEMPLATE = """
 
             items.forEach(item => {
                 const el = document.createElement('div');
+                // Added cursor-pointer to indicate it's draggable
                 el.className = 'list-item-anim flex justify-between items-center p-2 rounded hover:bg-gray-800 group cursor-pointer border border-transparent hover:border-gray-700';
+                
+                // Set HTML5 Drag properties
+                el.draggable = true;
+                el.title = "Drag item to queue or click to navigate";
+                el.ondragstart = (e) => {
+                    e.dataTransfer.setData('application/json', JSON.stringify({
+                        id: item.id,
+                        name: item.name,
+                        size: item.size,
+                        path: item.path
+                    }));
+                    e.dataTransfer.effectAllowed = 'copy';
+                };
                 
                 const icon = item.is_dir 
                     ? '<svg class="w-5 h-5 text-blue-400 mr-3 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z"></path></svg>'
@@ -352,7 +487,8 @@ HTML_TEMPLATE = """
                     textStyle: { color: '#e5e7eb' },
                     formatter: function (info) {
                         return `<div class="font-bold">${info.name}</div>
-                                <div class="font-mono text-blue-400">${formatBytes(info.value)}</div>`;
+                                <div class="font-mono text-blue-400">${formatBytes(info.value)}</div>
+                                <div class="text-xs text-gray-400 mt-1 italic">Click to open, Drag to Queue</div>`;
                     }
                 }
             };
@@ -561,7 +697,10 @@ HTML_TEMPLATE = """
             }
         }
 
-        window.onload = initChart;
+        window.onload = () => {
+            initChart();
+            initDragAndDrop();
+        };
     </script>
 </body>
 </html>
@@ -699,6 +838,7 @@ class DuplicateFinder:
             # Helper to process hashing in parallel threads
             def process_hashes(node_list, fast_mode):
                 hash_groups = {}
+                # ThreadPoolExecutor is excellent here since file hashing is highly I/O bound
                 with concurrent.futures.ThreadPoolExecutor() as executor:
                     future_to_node = {}
                     for nodes in node_list:
@@ -803,7 +943,7 @@ def get_native_directory():
 # ==========================================
 def get_chart_data(node, current_depth=0, max_depth=2):
     if not node.is_dir or current_depth >= max_depth:
-        return {"name": node.name, "value": node.size, "nodeId": str(id(node))}
+        return {"name": node.name, "value": node.size, "nodeId": str(id(node)), "path": node.path}
 
     children = []
     other_size = 0
@@ -824,6 +964,7 @@ def get_chart_data(node, current_depth=0, max_depth=2):
         "name": node.name,
         "value": node.size,
         "nodeId": str(id(node)),
+        "path": node.path,
         "children": children
     }
 
@@ -859,16 +1000,25 @@ class WebAppAPIHandler(BaseHTTPRequestHandler):
                     self.end_headers()
                     return
 
+        # ==========================================
+        # Serve Images (like our SVG icon)
+        # ==========================================
         elif parsed_url.path.startswith('/static/images/'):
             filename = os.path.basename(parsed_url.path)
             filepath = get_asset_path(os.path.join('static', 'images', filename))
             
             if os.path.exists(filepath):
                 self.send_response(200)
+                # Ensure correct MIME type so the browser renders them properly
                 if filename.endswith('.svg'):
                     self.send_header('Content-type', 'image/svg+xml')
-                else:
+                elif filename.endswith('.png'):
                     self.send_header('Content-type', 'image/png')
+                elif filename.endswith('.icns') or filename.endswith('.ico'):
+                    self.send_header('Content-type', 'image/x-icon')
+                else:
+                    self.send_header('Content-type', 'application/octet-stream')
+                
                 self.end_headers()
                 with open(filepath, 'rb') as f:
                     self.wfile.write(f.read())
@@ -878,6 +1028,11 @@ class WebAppAPIHandler(BaseHTTPRequestHandler):
                 self.send_response(404)
                 self.end_headers()
                 return
+
+        elif parsed_url.path == '/favicon.ico':
+            self.send_response(204)
+            self.end_headers()
+            return
             
         elif parsed_url.path == '/api/status':
             self.send_response(200)
@@ -1038,8 +1193,8 @@ if __name__ == "__main__":
     if PYWEBVIEW_AVAILABLE:
         print("[BACKEND] Launching native window via PyWebView...")
         
-        # Resolve the icon path so it works in both dev and compiled environments
-        icon_path = get_asset_path(os.path.join('static','images','icon.icns'))
+        # Look for the .png version of the icon for the window title bar/taskbar
+        icon_path = get_asset_path(os.path.join('static', 'images', 'icon.png'))
         
         # Creates a standalone native window using the OS's built-in web engine
         webview.create_window(
@@ -1047,9 +1202,12 @@ if __name__ == "__main__":
             app_url, 
             width=1280, 
             height=800, 
-            background_color='#030712'
+            background_color='#030712',
+            frameless=True,
+            easy_drag=False
         )
         
+        # Send icon into the start() parameter if it exists
         if os.path.exists(icon_path):
             webview.start(icon=icon_path)
         else:

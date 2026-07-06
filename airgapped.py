@@ -8,6 +8,8 @@ import socket
 import webbrowser
 import subprocess
 import sys
+import hashlib
+import concurrent.futures
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
@@ -18,34 +20,37 @@ try:
 except ImportError:
     SEND2TRASH_AVAILABLE = False
 
-def get_asset_path(filename):
+# Safely attempt to load native webview wrapper
+try:
+    import webview
+    PYWEBVIEW_AVAILABLE = True
+except ImportError:
+    PYWEBVIEW_AVAILABLE = False
+
+def get_asset_path(relative_path):
     """
     Get absolute path to resource, works for dev and for PyInstaller.
     When PyInstaller bundles the app, it extracts files to a temp folder _MEIPASS.
     """
     try:
-        # PyInstaller creates a temp folder and stores path in _MEIPASS
         base_path = sys._MEIPASS
     except Exception:
-        # If running as a normal python script, look in the same directory
         base_path = os.path.dirname(os.path.abspath(__file__))
     
-    return os.path.join(base_path, filename)
+    return os.path.join(base_path, relative_path)
 
 # ==========================================
 # 1. FRONTEND: HTML, CSS, JS TEMPLATE
 # ==========================================
-# NOTE: CDN links replaced with local /static/ routes for airgapped compatibility
 HTML_TEMPLATE = """
 <!DOCTYPE html>
 <html lang="en" class="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Disk Analyzer Pro</title>
-    <!-- Offline Assets -->
-    <script src="/static/tailwind.js"></script>
-    <script src="/static/echarts.min.js"></script>
+    <title>File Destroyer</title>
+    <script src="/static/js/tailwind.js"></script>
+    <script src="/static/js/echarts.min.js"></script>
     <script>
         tailwind.config = {
             darkMode: 'class',
@@ -63,7 +68,6 @@ HTML_TEMPLATE = """
         }
     </script>
     <style>
-        /* Custom scrollbar for modern feel */
         ::-webkit-scrollbar { width: 8px; height: 8px; }
         ::-webkit-scrollbar-track { background: transparent; }
         ::-webkit-scrollbar-thumb { background: #4B5563; border-radius: 4px; }
@@ -75,26 +79,28 @@ HTML_TEMPLATE = """
             border-left: 1px solid rgba(255, 255, 255, 0.1);
         }
         
-        /* Smooth transitions */
         .list-item-anim { transition: background-color 0.2s ease, transform 0.1s ease; }
         .list-item-anim:active { transform: scale(0.98); }
     </style>
 </head>
-<body class="bg-gray-950 text-gray-200 h-screen w-screen flex flex-col overflow-hidden font-sans select-none">
+<body class="bg-gray-950 text-gray-200 h-screen w-screen flex flex-col overflow-hidden font-sans select-none relative">
 
-    <!-- Top Navigation Bar -->
     <header class="bg-gray-900 border-b border-gray-800 p-4 shadow-lg flex justify-between items-center z-10">
         <div class="flex items-center space-x-3">
-            <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-500 to-purple-500 flex items-center justify-center shadow-lg shadow-blue-500/20">
-                <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path></svg>
-            </div>
-            <h1 class="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-purple-400 tracking-wide">Disk Analyzer Pro</h1>
+            <img src="/static/images/icon.svg" class="w-8 h-8" alt="App Icon"/>
+            <h1 class="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-purple-400 tracking-wide">File Destroyer</h1>
         </div>
-        <div class="flex space-x-6 items-center">
-            <div id="status-indicator" class="flex items-center space-x-2 text-sm text-gray-400 opacity-0 transition-opacity duration-300">
+        <div class="flex space-x-4 items-center">
+            <div id="status-indicator" class="flex items-center space-x-2 text-sm text-gray-400 opacity-0 transition-opacity duration-300 mr-2">
                 <div class="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></div>
                 <span id="status-text">Scanning...</span>
             </div>
+            
+            <button id="btn-dupes" onclick="openDupeModal()" disabled class="bg-gray-800 hover:bg-gray-700 text-gray-300 disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2 rounded-lg font-medium text-sm transition-all shadow-lg flex items-center space-x-2 border border-gray-700">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+                <span>Find Duplicates</span>
+            </button>
+
             <button id="btn-scan" onclick="requestScan()" class="bg-blue-600/90 hover:bg-blue-500 text-white px-5 py-2 rounded-lg font-medium text-sm transition-all shadow-lg shadow-blue-900/50 flex items-center space-x-2">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
                 <span>Select Directory</span>
@@ -102,13 +108,9 @@ HTML_TEMPLATE = """
         </div>
     </header>
 
-    <!-- Main Workspace -->
     <main class="flex-1 flex overflow-hidden">
-        
-        <!-- Left: Interactive Sunburst Chart -->
         <div class="flex-1 relative flex flex-col items-center justify-center bg-gray-950 p-4">
             
-            <!-- Breadcrumbs / Navigation -->
             <div class="absolute top-6 left-6 z-10 flex space-x-2 items-center bg-gray-900/80 p-2 px-4 rounded-full border border-gray-700 shadow-xl backdrop-blur-sm hidden" id="nav-overlay">
                 <button onclick="goUp()" class="text-blue-400 hover:text-blue-300 flex items-center text-sm font-semibold pr-3 border-r border-gray-700 transition-colors">
                     <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
@@ -117,34 +119,24 @@ HTML_TEMPLATE = """
                 <div id="current-path" class="text-xs text-gray-400 font-mono tracking-tight pl-2 truncate max-w-lg"></div>
             </div>
 
-            <!-- Welcome / Empty State -->
             <div id="empty-state" class="text-center text-gray-500 flex flex-col items-center space-y-4">
                 <svg class="w-24 h-24 text-gray-800" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 002-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
                 <h2 class="text-xl font-medium">No Drive Selected</h2>
                 <p class="text-sm">Click 'Select Directory' to begin analyzing your storage.</p>
             </div>
 
-            <!-- ECharts Container -->
             <div id="chart-container" class="w-full h-full opacity-0 transition-opacity duration-700" style="min-height: 400px;"></div>
         </div>
 
-        <!-- Right: Details & Queue Sidebar (Glassmorphism) -->
         <div class="w-96 glass-panel flex flex-col shadow-2xl relative z-20">
-            
-            <!-- Details Panel (Top) -->
             <div class="flex-1 flex flex-col overflow-hidden">
                 <div class="p-5 border-b border-gray-800 bg-gray-900/50">
                     <h2 id="details-title" class="text-lg font-bold text-gray-100 truncate">Contents</h2>
                     <p id="details-size" class="text-sm text-blue-400 font-semibold font-mono">0 B</p>
                 </div>
-                
-                <!-- File List -->
-                <div id="details-list" class="flex-1 overflow-y-auto p-2 space-y-1">
-                    <!-- Dynamic content populated here -->
-                </div>
+                <div id="details-list" class="flex-1 overflow-y-auto p-2 space-y-1"></div>
             </div>
 
-            <!-- Delete Queue (Bottom) -->
             <div class="h-[40%] flex flex-col border-t border-gray-800 bg-gray-900/80 shadow-[0_-10px_20px_rgba(0,0,0,0.2)]">
                 <div class="p-4 border-b border-gray-800 flex justify-between items-center">
                     <h2 class="text-sm font-bold text-red-400 flex items-center uppercase tracking-wider">
@@ -153,33 +145,44 @@ HTML_TEMPLATE = """
                     </h2>
                     <span id="queue-size" class="text-xs font-mono text-gray-400">0 B</span>
                 </div>
-                
-                <div id="queue-list" class="flex-1 overflow-y-auto p-2 space-y-1">
-                    <!-- Queued items populated here -->
-                </div>
+                <div id="queue-list" class="flex-1 overflow-y-auto p-2 space-y-1"></div>
                 
                 <div class="p-4 bg-gray-950/50 flex space-x-3">
-                    <button id="btn-trash" onclick="executeDelete(false)" disabled class="flex-1 bg-gray-800 text-gray-400 hover:text-white hover:bg-orange-600 disabled:opacity-50 disabled:cursor-not-allowed py-2.5 rounded-lg text-sm font-semibold transition-colors border border-gray-700">
-                        Send To Trash
-                    </button>
-                    <button id="btn-delete" onclick="executeDelete(true)" disabled class="flex-1 bg-red-900/60 text-red-300 hover:text-white hover:bg-red-600 disabled:opacity-50 disabled:cursor-not-allowed py-2.5 rounded-lg text-sm font-semibold transition-colors border border-red-900/50">
-                        Delete
-                    </button>
+                    <button id="btn-trash" onclick="executeDelete(false)" disabled class="flex-1 bg-gray-800 text-gray-400 hover:text-white hover:bg-orange-600 disabled:opacity-50 disabled:cursor-not-allowed py-2.5 rounded-lg text-sm font-semibold transition-colors border border-gray-700">Send To Trash</button>
+                    <button id="btn-delete" onclick="executeDelete(true)" disabled class="flex-1 bg-red-900/60 text-red-300 hover:text-white hover:bg-red-600 disabled:opacity-50 disabled:cursor-not-allowed py-2.5 rounded-lg text-sm font-semibold transition-colors border border-red-900/50">Delete</button>
                 </div>
             </div>
         </div>
     </main>
 
-    <!-- Javascript Logic -->
+    <div id="dupe-modal" class="fixed inset-0 bg-black/80 z-50 hidden flex justify-center items-center backdrop-blur-sm">
+        <div class="bg-gray-900 border border-gray-700 w-11/12 max-w-5xl h-[85vh] rounded-xl shadow-2xl flex flex-col">
+            <div class="p-5 border-b border-gray-800 flex justify-between items-center bg-gray-850 rounded-t-xl">
+                <div>
+                    <h2 class="text-xl font-bold text-white flex items-center">
+                        <svg class="w-6 h-6 mr-2 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+                        Duplicate Files
+                    </h2>
+                    <p class="text-sm text-gray-400 mt-1">Found based on exact cryptographic hash matches.</p>
+                </div>
+                <button onclick="closeDupeModal()" class="text-gray-400 hover:text-white bg-gray-800 hover:bg-gray-700 rounded-lg p-2 transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            <div class="p-6 flex-1 overflow-y-auto" id="dupe-content">
+                </div>
+        </div>
+    </div>
+
     <script>
         let myChart = null;
         let isScanning = false;
         let pollInterval = null;
+        let dupePollInterval = null;
         
         let currentNodeId = null;
         let parentNodeId = null;
-        
-        let deleteQueue = new Map(); // id -> {name, size, path}
+        let deleteQueue = new Map();
 
         function initChart() {
             const chartDom = document.getElementById('chart-container');
@@ -211,6 +214,7 @@ HTML_TEMPLATE = """
             return `${parseFloat((bytes / Math.pow(k, i)).toFixed(2))} ${sizes[i]}`;
         }
 
+        // ====== SCANNING LOGIC ======
         async function requestScan() {
             document.getElementById('btn-scan').classList.add('opacity-50', 'cursor-wait');
             const res = await fetchAPI('/api/select_dir', { method: 'POST' });
@@ -221,6 +225,9 @@ HTML_TEMPLATE = """
                 document.getElementById('empty-state').classList.add('hidden');
                 document.getElementById('chart-container').classList.remove('opacity-0');
                 document.getElementById('nav-overlay').classList.remove('hidden');
+                
+                // Disable dupes button while scanning
+                document.getElementById('btn-dupes').disabled = true;
             }
         }
 
@@ -247,6 +254,11 @@ HTML_TEMPLATE = """
                     clearInterval(pollInterval);
                     statusInd.classList.add('opacity-0');
                     if (currentNodeId) loadNode(currentNodeId, false);
+                    
+                    // Enable duplicate finder once scan completes
+                    if (status.root_id) {
+                        document.getElementById('btn-dupes').disabled = false;
+                    }
                 }
             }, 1500);
         }
@@ -303,11 +315,7 @@ HTML_TEMPLATE = """
                 
                 el.querySelector('.item-name').textContent = item.name;
                 el.querySelector('.item-size').textContent = formatBytes(item.size);
-                
-                el.querySelector('.node-link').onclick = () => {
-                    if (item.is_dir) loadNode(item.id);
-                };
-                
+                el.querySelector('.node-link').onclick = () => { if (item.is_dir) loadNode(item.id); };
                 el.querySelector('.queue-btn').onclick = (e) => {
                     e.stopPropagation();
                     addToQueue(item.id, item.name, item.size, item.path);
@@ -351,6 +359,135 @@ HTML_TEMPLATE = """
             myChart.setOption(option);
         }
 
+        // ====== DUPLICATE FINDER LOGIC ======
+        async function openDupeModal() {
+            document.getElementById('dupe-modal').classList.remove('hidden');
+            const content = document.getElementById('dupe-content');
+            content.innerHTML = '<div class="text-center mt-20 text-gray-400 text-lg">Initializing Algorithm...</div>';
+            
+            await fetchAPI('/api/dupes/start', { method: 'POST' });
+            
+            if (dupePollInterval) clearInterval(dupePollInterval);
+            dupePollInterval = setInterval(async () => {
+                const status = await fetchAPI('/api/dupes/status');
+                if (!status) return;
+                
+                if (status.is_running) {
+                    let pct = status.total > 0 ? Math.round((status.progress / status.total) * 100) : 0;
+                    content.innerHTML = `
+                        <div class="flex flex-col items-center justify-center h-full space-y-6 mt-10">
+                            <div class="w-16 h-16 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+                            <div class="text-xl font-medium text-white">Cryptographically verifying files...</div>
+                            <div class="text-md text-gray-400 font-mono">${status.progress} / ${status.total} files analyzed</div>
+                            <div class="w-full max-w-md bg-gray-800 rounded-full h-3 mt-4 border border-gray-700 overflow-hidden">
+                              <div class="bg-gradient-to-r from-blue-600 to-purple-500 h-3 rounded-full transition-all duration-300" style="width: ${pct}%"></div>
+                            </div>
+                        </div>
+                    `;
+                } else {
+                    clearInterval(dupePollInterval);
+                    renderDupeResults(status.results);
+                }
+            }, 1000);
+        }
+
+        function closeDupeModal() {
+            document.getElementById('dupe-modal').classList.add('hidden');
+            if (dupePollInterval) clearInterval(dupePollInterval);
+        }
+
+        function renderDupeResults(results) {
+            const container = document.getElementById('dupe-content');
+            container.innerHTML = '';
+            
+            if (results.length === 0) {
+                container.innerHTML = `
+                    <div class="flex flex-col items-center justify-center h-full text-gray-500 mt-20">
+                        <svg class="w-24 h-24 mb-4 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        <h3 class="text-2xl font-bold text-gray-300">No duplicates found!</h3>
+                        <p class="mt-2">Your drive is remarkably clean.</p>
+                    </div>`;
+                return;
+            }
+
+            let totalWasted = 0;
+            results.forEach(group => {
+                totalWasted += group.size * (group.files.length - 1);
+            });
+
+            const statsHeader = document.createElement('div');
+            statsHeader.className = 'mb-6 flex justify-between items-center bg-blue-900/20 p-4 rounded-lg border border-blue-900/50 shadow-inner';
+            statsHeader.innerHTML = `
+                <div>
+                    <h3 class="text-lg font-bold text-blue-100">Found ${results.length} Identical Groups</h3>
+                    <p class="text-sm text-blue-300/80">You can safely remove the redundancies to reclaim space.</p>
+                </div>
+                <div class="text-right">
+                    <div class="text-sm text-gray-400">Potential Savings</div>
+                    <div class="text-2xl font-black text-green-400 font-mono">${formatBytes(totalWasted)}</div>
+                </div>
+            `;
+            container.appendChild(statsHeader);
+
+            results.forEach((group, index) => {
+                const groupEl = document.createElement('div');
+                groupEl.className = 'mb-6 bg-gray-900/80 border border-gray-700/50 rounded-lg overflow-hidden shadow-lg';
+                
+                const header = document.createElement('div');
+                header.className = 'bg-gray-800/80 p-3 flex justify-between items-center border-b border-gray-700/50';
+                header.innerHTML = `
+                    <div class="flex items-center">
+                        <span class="font-bold text-gray-200 bg-gray-700 px-2 py-0.5 rounded text-xs mr-3">GROUP ${index + 1}</span>
+                        <span class="text-blue-400 font-mono text-sm font-semibold">${formatBytes(group.size)} each</span>
+                    </div>
+                    <button class="queue-all-btn text-xs bg-gray-700 hover:bg-red-900/80 text-white hover:text-red-200 border border-gray-600 hover:border-red-800 px-3 py-1.5 rounded transition shadow-sm font-medium">
+                        Queue All but One
+                    </button>
+                `;
+                
+                // Add secure click handler for the batch button
+                header.querySelector('.queue-all-btn').onclick = () => {
+                    for (let i = 1; i < group.files.length; i++) {
+                        const file = group.files[i];
+                        addToQueue(file.id, file.name, file.size, file.path);
+                    }
+                    closeDupeModal(); // Auto-close to show them in the right pane
+                };
+                groupEl.appendChild(header);
+
+                const list = document.createElement('div');
+                list.className = 'divide-y divide-gray-800/50';
+                
+                group.files.forEach((file) => {
+                    const row = document.createElement('div');
+                    row.className = 'p-3 flex justify-between items-center hover:bg-gray-800 transition group/row';
+                    
+                    row.innerHTML = `
+                        <div class="flex items-center overflow-hidden pr-4">
+                            <svg class="w-4 h-4 text-gray-500 mr-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+                            <div class="text-sm text-gray-300 truncate font-mono path-text select-all"></div>
+                        </div>
+                        <button class="queue-single-btn opacity-0 group-hover/row:opacity-100 text-xs bg-red-900/50 hover:bg-red-700 text-red-200 px-3 py-1 rounded transition border border-red-900/50">
+                            Queue
+                        </button>
+                    `;
+                    
+                    // Secure assignments
+                    row.querySelector('.path-text').textContent = file.path;
+                    row.querySelector('.path-text').title = file.path;
+                    row.querySelector('.queue-single-btn').onclick = () => {
+                        addToQueue(file.id, file.name, file.size, file.path);
+                    };
+                    
+                    list.appendChild(row);
+                });
+                
+                groupEl.appendChild(list);
+                container.appendChild(groupEl);
+            });
+        }
+
+        // ====== DELETE QUEUE LOGIC ======
         function addToQueue(id, name, size, path) {
             if (!deleteQueue.has(id)) {
                 deleteQueue.set(id, { name, size, path });
@@ -386,11 +523,7 @@ HTML_TEMPLATE = """
                 el.querySelector('.path-container').title = item.path;
                 el.querySelector('.item-name').textContent = item.name;
                 el.querySelector('.item-size').textContent = formatBytes(item.size);
-                
-                el.querySelector('.remove-btn').onclick = (e) => {
-                    e.stopPropagation();
-                    removeFromQueue(id);
-                };
+                el.querySelector('.remove-btn').onclick = (e) => { e.stopPropagation(); removeFromQueue(id); };
                 
                 container.appendChild(el);
             });
@@ -435,7 +568,7 @@ HTML_TEMPLATE = """
 """
 
 # ==========================================
-# 2. BACKEND: SCANNER & DATA STRUCTURES
+# 2. BACKEND: DATA STRUCTURES & SCANNERS
 # ==========================================
 class TreeNode:
     def __init__(self, path, is_dir, parent=None):
@@ -533,7 +666,106 @@ class DiskScanner:
         finally:
             self.is_scanning = False
 
+
+class DuplicateFinder:
+    """Async engine to find exact duplicate files via a high-performance two-pass hashing algorithm."""
+    def __init__(self, scanner):
+        self.scanner = scanner
+        self.is_running = False
+        self.progress = 0
+        self.total = 0
+        self.results = []
+    
+    def start(self):
+        if self.is_running: return
+        self.is_running = True
+        self.results = []
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self):
+        try:
+            # 1. Gather all files mapped by exact byte size
+            files_by_size = {}
+            with self.scanner.lock:
+                for node in self.scanner.nodes_map.values():
+                    if not node.is_dir and not node.access_denied and node.size > 0:
+                        files_by_size.setdefault(node.size, []).append(node)
+            
+            # Filter out unique sizes immediately (Fastest elimination)
+            candidates = [nodes for nodes in files_by_size.values() if len(nodes) > 1]
+            self.total = sum(len(nodes) for nodes in candidates)
+            self.progress = 0
+            
+            # Helper to process hashing in parallel threads
+            def process_hashes(node_list, fast_mode):
+                hash_groups = {}
+                with concurrent.futures.ThreadPoolExecutor() as executor:
+                    future_to_node = {}
+                    for nodes in node_list:
+                        for node in nodes:
+                            if not self.is_running: return hash_groups
+                            if not os.path.exists(node.path): continue
+                            future = executor.submit(self._get_hash, node.path, fast=fast_mode)
+                            future_to_node[future] = node
+                    
+                    for future in concurrent.futures.as_completed(future_to_node):
+                        if not self.is_running: return hash_groups
+                        node = future_to_node[future]
+                        try:
+                            fh = future.result()
+                            if fh:
+                                hash_groups.setdefault(fh, []).append(node)
+                        except Exception:
+                            pass
+                        
+                        self.progress += 0.2 if fast_mode else 1
+                return hash_groups
+
+            # 2. First Pass: Hash only the first 4KB in parallel
+            fast_hash_groups = process_hashes(candidates, fast_mode=True)
+            if not self.is_running: return
+            
+            deep_candidates = [nodes for nodes in fast_hash_groups.values() if len(nodes) > 1]
+            
+            # Recalculate remaining workload for deep hashing
+            self.progress = 0
+            self.total = sum(len(nodes) for nodes in deep_candidates)
+            
+            # 3. Second Pass: Full cryptographic hash in parallel for survivors
+            full_hash_groups = process_hashes(deep_candidates, fast_mode=False)
+            if not self.is_running: return
+            
+            # 4. Finalize Results
+            for file_hash, nodes in full_hash_groups.items():
+                if len(nodes) > 1:
+                    self.results.append({
+                        'hash': file_hash,
+                        'size': nodes[0].size,
+                        'files': [{'id': str(id(n)), 'path': n.path, 'name': n.name, 'size': n.size} for n in nodes]
+                    })
+            
+            self.results.sort(key=lambda x: x['size'], reverse=True)
+        except Exception as e:
+            print(f"[BACKEND: DUPES] Error: {e}")
+        finally:
+            self.is_running = False
+
+    def _get_hash(self, path, fast=False):
+        hasher = hashlib.sha256()
+        try:
+            with open(path, 'rb') as f:
+                if fast:
+                    hasher.update(f.read(4096))
+                else:
+                    while chunk := f.read(65536):
+                        hasher.update(chunk)
+            return hasher.hexdigest()
+        except Exception:
+            return None
+
+
 scanner = DiskScanner()
+dupe_finder = DuplicateFinder(scanner)
 
 # ==========================================
 # 3. OS NATIVE DIALOG INTEGRATION
@@ -599,7 +831,6 @@ class WebAppAPIHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed_url = urlparse(self.path)
         
-        # 1. Serve HTML
         if parsed_url.path == '/':
             self.send_response(200)
             self.send_header('Content-type', 'text/html')
@@ -607,12 +838,13 @@ class WebAppAPIHandler(BaseHTTPRequestHandler):
             self.wfile.write(HTML_TEMPLATE.encode('utf-8'))
             return
             
-        # 2. Serve Offline Assets (Tailwind & ECharts)
-        elif parsed_url.path.startswith('/static/'):
+        # Updated to serve files specifically out of the /static/js/ sub-directory
+        elif parsed_url.path.startswith('/static/js/'):
             filename = os.path.basename(parsed_url.path)
-            # Security: Only allow specific known frontend files
             if filename in ['tailwind.js', 'echarts.min.js']:
-                filepath = get_asset_path(filename)
+                
+                # Reconstruct the proper path with the new sub-directory
+                filepath = get_asset_path(os.path.join('static', 'js', filename))
                 
                 if os.path.exists(filepath):
                     self.send_response(200)
@@ -627,12 +859,26 @@ class WebAppAPIHandler(BaseHTTPRequestHandler):
                     self.end_headers()
                     return
 
-        elif parsed_url.path == '/favicon.ico':
-            self.send_response(204)
-            self.end_headers()
-            return
+        elif parsed_url.path.startswith('/static/images/'):
+            filename = os.path.basename(parsed_url.path)
+            filepath = get_asset_path(os.path.join('static', 'images', filename))
             
-        # 3. Polling Status API
+            if os.path.exists(filepath):
+                self.send_response(200)
+                if filename.endswith('.svg'):
+                    self.send_header('Content-type', 'image/svg+xml')
+                else:
+                    self.send_header('Content-type', 'image/png')
+                self.end_headers()
+                with open(filepath, 'rb') as f:
+                    self.wfile.write(f.read())
+                return
+            else:
+                print(f"[WARNING] Image missing: {filepath}")
+                self.send_response(404)
+                self.end_headers()
+                return
+            
         elif parsed_url.path == '/api/status':
             self.send_response(200)
             self.send_header('Content-type', 'application/json')
@@ -645,7 +891,6 @@ class WebAppAPIHandler(BaseHTTPRequestHandler):
             self.wfile.write(json.dumps(data).encode('utf-8'))
             return
             
-        # 4. Drill-down Node Data API
         elif parsed_url.path == '/api/node':
             query = parse_qs(parsed_url.query)
             node_id = query.get('id', [None])[0]
@@ -686,6 +931,19 @@ class WebAppAPIHandler(BaseHTTPRequestHandler):
             }).encode('utf-8'))
             return
 
+        elif parsed_url.path == '/api/dupes/status':
+            self.send_response(200)
+            self.send_header('Content-type', 'application/json')
+            self.end_headers()
+            data = {
+                "is_running": dupe_finder.is_running,
+                "progress": int(dupe_finder.progress),
+                "total": int(dupe_finder.total),
+                "results": dupe_finder.results
+            }
+            self.wfile.write(json.dumps(data).encode('utf-8'))
+            return
+
         self.send_response(404)
         self.end_headers()
 
@@ -707,6 +965,14 @@ class WebAppAPIHandler(BaseHTTPRequestHandler):
             self.wfile.write(json.dumps({"status": status}).encode('utf-8'))
             return
             
+        elif parsed_url.path == '/api/dupes/start':
+            dupe_finder.start()
+            self.send_response(200)
+            self.send_header('Content-type', 'application/json')
+            self.end_headers()
+            self.wfile.write(json.dumps({"status": "started"}).encode('utf-8'))
+            return
+
         elif parsed_url.path == '/api/delete':
             content_length = int(self.headers['Content-Length'])
             body = json.loads(self.rfile.read(content_length))
@@ -755,19 +1021,49 @@ def find_free_port():
 # 5. STARTUP BOOTSTRAPPER
 # ==========================================
 if __name__ == "__main__":
-    print("\n--- Disk Analyzer Pro (Airgapped / Offline Edition) ---")
+    print("\n--- File Destroyer (Airgapped / Offline Edition) ---")
     
     port = find_free_port()
     server = HTTPServer(('localhost', port), WebAppAPIHandler)
+    
+    # Run the server in a background thread so the main thread can host the UI
+    threading.Thread(target=server.serve_forever, daemon=True).start()
     
     print(f"Backend Server running securely on http://localhost:{port}")
     if not SEND2TRASH_AVAILABLE:
         print("Note: 'send2trash' not bundled. Deletions will bypass the recycle bin.")
         
-    webbrowser.open(f"http://localhost:{port}")
+    app_url = f"http://localhost:{port}"
     
-    print("[BACKEND] Web Engine running. Close terminal to exit.")
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        server.server_close()
+    if PYWEBVIEW_AVAILABLE:
+        print("[BACKEND] Launching native window via PyWebView...")
+        
+        # Resolve the icon path so it works in both dev and compiled environments
+        icon_path = get_asset_path(os.path.join('static','images','icon.icns'))
+        
+        # Creates a standalone native window using the OS's built-in web engine
+        webview.create_window(
+            'File Destroyer', 
+            app_url, 
+            width=1280, 
+            height=800, 
+            background_color='#030712'
+        )
+        
+        if os.path.exists(icon_path):
+            webview.start(icon=icon_path)
+        else:
+            webview.start()
+    else:
+        print("[BACKEND] 'pywebview' not found. Falling back to default web browser.")
+        print("Tip: Run 'pip install pywebview' for a native app experience.")
+        webbrowser.open(app_url)
+        print("[BACKEND] Web Engine running. Close terminal or press Ctrl+C to exit.")
+        try:
+            while True:
+                time.sleep(1)
+        except KeyboardInterrupt:
+            pass
+            
+    print("\n[BACKEND] Shutting down server gracefully...")
+    server.server_close()

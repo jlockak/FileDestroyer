@@ -87,7 +87,7 @@ HTML_TEMPLATE = """
 <body class="bg-gray-950 text-gray-200 h-screen w-screen flex flex-col overflow-hidden font-sans select-none relative">
 
     <!-- Top Navigation Bar (Draggable in PyWebView) -->
-    <header class="pywebview-drag cursor-move bg-gray-900 border-b border-gray-800 p-4 shadow-lg flex justify-between items-center z-10">
+    <header class="pywebview-drag-region cursor-move bg-gray-900 border-b border-gray-800 p-4 shadow-lg flex justify-between items-center z-10">
         <div class="flex items-center space-x-3">
             <img src="/static/images/icon.svg" class="w-8 h-8" alt="App Icon"/>
             <h1 class="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-purple-400 tracking-wide">File Destroyer</h1>
@@ -113,7 +113,7 @@ HTML_TEMPLATE = """
     <!-- Main Workspace -->
     <main class="flex-1 flex overflow-hidden">
         <!-- Left: Interactive Sunburst Chart -->
-        <div class="flex-1 relative flex flex-col items-center justify-center bg-gray-950 p-4">
+        <div class="pywebview-no-drag flex-1 relative flex flex-col items-center justify-center bg-gray-950 p-4">
             
             <!-- Breadcrumbs / Navigation -->
             <div class="absolute top-6 left-6 z-10 flex space-x-2 items-center bg-gray-900/80 p-2 px-4 rounded-full border border-gray-700 shadow-xl backdrop-blur-sm hidden" id="nav-overlay">
@@ -125,9 +125,12 @@ HTML_TEMPLATE = """
             </div>
 
             <!-- Welcome / Empty State -->
-            <div id="empty-state" class="text-center text-gray-500 flex flex-col items-center space-y-4">
-                <svg class="w-24 h-24 text-gray-800" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 002-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
-                <h2 class="text-xl font-medium">No Drive Selected</h2>
+            <div id="empty-state" class="text-center text-gray-500 justify-center flex flex-col items-center space-y-4">
+                <svg class="w-24 h-24 text-gray-800" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"></path>
+                </svg>
+
+                <h2 class="text-xl font-medium">No Folder Selected</h2>
                 <p class="text-sm">Click 'Select Directory' to begin analyzing your storage.</p>
             </div>
 
@@ -136,7 +139,7 @@ HTML_TEMPLATE = """
         </div>
 
         <!-- Right: Details & Queue Sidebar -->
-        <div class="w-96 glass-panel flex flex-col shadow-2xl relative z-20">
+        <div class="pywebview-no-drag w-96 glass-panel flex flex-col shadow-2xl relative z-20">
             <!-- Details Panel (Top) -->
             <div class="flex-1 flex flex-col overflow-hidden">
                 <div class="p-5 border-b border-gray-800 bg-gray-900/50">
@@ -1194,7 +1197,7 @@ if __name__ == "__main__":
         print("[BACKEND] Launching native window via PyWebView...")
         
         # Look for the .png version of the icon for the window title bar/taskbar
-        icon_path = get_asset_path(os.path.join('static', 'images', 'icon.png'))
+        icon_path = get_asset_path(os.path.join('static', 'images', 'icon.ico'))
         
         # Creates a standalone native window using the OS's built-in web engine
         webview.create_window(

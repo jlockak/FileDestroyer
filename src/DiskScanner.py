@@ -1,0 +1,78 @@
+import queue
+import os
+import threading
+from src import TreeNode
+
+class DiskScanner:
+    def __init__(self):
+        self.root_node = None
+        self.is_scanning = False
+        self.scanned_count = 0
+        self.nodes_map = {} 
+        self.lock = threading.Lock()
+
+    def start_scan(self, start_path):
+        with self.lock:
+            self.nodes_map.clear()
+            self.scanned_count = 0
+            self.root_node = TreeNode.TreeNode(start_path, is_dir=True)
+            self.nodes_map[str(id(self.root_node))] = self.root_node
+            self.is_scanning = True
+
+        threading.Thread(target=self._scan_worker, args=(start_path,), daemon=True).start()
+
+    def _scan_worker(self, start_path):
+        dirs_to_scan = queue.Queue()
+        dirs_to_scan.put(self.root_node)
+        seen_inodes = set()
+        root_dev = None
+        
+        try:
+            root_st = os.stat(start_path, follow_symlinks=False)
+            seen_inodes.add((root_st.st_dev, root_st.st_ino))
+            root_dev = root_st.st_dev
+        except OSError:
+            pass
+        
+        try:
+            while not dirs_to_scan.empty():
+                current_node = dirs_to_scan.get()
+                try:
+                    with os.scandir(current_node.path) as it:
+                        for entry in it:
+                            try:
+                                if entry.is_symlink(): continue
+                                if hasattr(entry, 'is_junction') and entry.is_junction(): continue
+                                
+                                st = entry.stat(follow_symlinks=False)
+                                if root_dev is not None and st.st_dev != root_dev: continue
+                                
+                                file_id = (st.st_dev, st.st_ino)
+                                if file_id in seen_inodes: continue
+                                seen_inodes.add(file_id)
+                                
+                                is_dir = entry.is_dir(follow_symlinks=False)
+                                is_file = entry.is_file(follow_symlinks=False)
+                                if not is_dir and not is_file: continue
+                                    
+                                child = TreeNode.TreeNode(entry.path, is_dir, parent=current_node)
+                                
+                                with current_node.lock:
+                                    current_node.children.append(child)
+                                with self.lock:
+                                    self.nodes_map[str(id(child))] = child
+                                
+                                if is_dir:
+                                    dirs_to_scan.put(child)
+                                else:
+                                    actual_size = st.st_blocks * 512 if hasattr(st, 'st_blocks') else st.st_size
+                                    child.add_size(actual_size)
+                                    
+                            except (PermissionError, OSError):
+                                pass
+                            
+                            self.scanned_count += 1
+                except (PermissionError, OSError):
+                    current_node.access_denied = True
+        finally:
+            self.is_scanning = False

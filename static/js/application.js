@@ -15,10 +15,11 @@ let isDragging = false;
 
 function initChart() {
     const chartDom = document.getElementById('chart-container');
-    myChart = echarts.init(chartDom, 'dark');
+    const isDark = document.documentElement.classList.contains('dark');
+    myChart = echarts.init(chartDom, isDark ? 'dark' : 'light');
     window.addEventListener('resize', () => myChart.resize());
 
-    // 1. Chart Mousedown (Detect potential drag start)
+    // 1. Chart Mousedown
     myChart.on('mousedown', function (params) {
         if (params.data && params.data.nodeId) {
             chartDragData = params.data;
@@ -28,9 +29,9 @@ function initChart() {
         }
     });
 
-    // 2. Chart Click (Only navigate if it wasn't a drag event)
+    // 2. Chart Click
     myChart.on('click', function (params) {
-        if (isDragging) return; // Cancel click event if we dragged it!
+        if (isDragging) return;
         if (params.data && params.data.nodeId) {
             loadNode(params.data.nodeId);
         }
@@ -146,20 +147,37 @@ function formatBytes(bytes) {
 }
 
 // ====== SCANNING LOGIC ======
-async function requestScan() {
+// ====== SCANNING LOGIC ======
+async function requestScan(directPath = null) {
     document.getElementById('btn-scan').classList.add('opacity-50', 'cursor-wait');
-    const res = await fetchAPI('/api/select_dir', { method: 'POST' });
+
+    // If a direct path is passed (from clicking a drive card), send it in the body.
+    // Otherwise (from clicking the Select Directory button), send a blank request.
+    const options = directPath
+        ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: directPath }) }
+        : { method: 'POST' };
+
+    const res = await fetchAPI('/api/select_dir', options);
     document.getElementById('btn-scan').classList.remove('opacity-50', 'cursor-wait');
 
     if (res && res.status === "scanning") {
         startPolling();
         document.getElementById('empty-state').classList.add('hidden');
-        document.getElementById('chart-container').classList.remove('opacity-0');
+
+        // Remove both opacity and pointer-events-none so the chart is clickable
+        document.getElementById('chart-container').classList.remove('opacity-0', 'pointer-events-none');
+
         document.getElementById('nav-overlay').classList.remove('hidden');
 
         // Disable dupes button while scanning
         document.getElementById('btn-dupes').disabled = true;
     }
+}
+
+async function cancelScan() {
+    document.getElementById('btn-cancel').classList.add('opacity-50', 'cursor-wait');
+    document.getElementById('status-text').innerText = "Cancelling...";
+    await fetchAPI('/api/cancel_scan', { method: 'POST' });
 }
 
 function startPolling() {
@@ -168,6 +186,10 @@ function startPolling() {
     const statusInd = document.getElementById('status-indicator');
     const statusText = document.getElementById('status-text');
     statusInd.classList.remove('opacity-0');
+
+    // --- SWAP BUTTONS ON START ---
+    document.getElementById('btn-scan').classList.add('hidden');
+    document.getElementById('btn-cancel').classList.remove('hidden', 'opacity-50', 'cursor-wait');
 
     pollInterval = setInterval(async () => {
         const status = await fetchAPI('/api/status');
@@ -186,10 +208,13 @@ function startPolling() {
             statusInd.classList.add('opacity-0');
             if (currentNodeId) loadNode(currentNodeId, false);
 
-            // Enable duplicate finder once scan completes
             if (status.root_id) {
                 document.getElementById('btn-dupes').disabled = false;
             }
+
+            // --- SWAP BUTTONS BACK ON FINISH/CANCEL ---
+            document.getElementById('btn-scan').classList.remove('hidden');
+            document.getElementById('btn-cancel').classList.add('hidden');
         }
     }, 1500);
 }
@@ -225,49 +250,91 @@ function renderDetailsList(items) {
 
     items.forEach(item => {
         const el = document.createElement('div');
-        // Added cursor-pointer to indicate it's draggable
-        el.className = 'list-item-anim flex justify-between items-center p-2 rounded hover:bg-gray-800 group cursor-pointer border border-transparent hover:border-gray-700';
+        // UPDATE: Added light-mode hover backgrounds and border colors
+        el.className = 'list-item-anim flex justify-between items-center p-2 rounded hover:bg-gray-100 dark:hover:bg-gray-800 group cursor-pointer border border-transparent hover:border-gray-200 dark:hover:border-gray-700';
 
-        // Set HTML5 Drag properties
         el.draggable = true;
         el.title = "Drag item to queue or click to navigate";
         el.ondragstart = (e) => {
             e.dataTransfer.setData('application/json', JSON.stringify({
-                id: item.id,
-                name: item.name,
-                size: item.size,
-                path: item.path
+                id: item.id, name: item.name, size: item.size, path: item.path
             }));
             e.dataTransfer.effectAllowed = 'copy';
         };
 
         const icon = item.is_dir
-            ? '<svg class="w-5 h-5 text-blue-400 mr-3 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z"></path></svg>'
+            ? '<svg class="w-5 h-5 text-blue-500 dark:text-blue-400 mr-3 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z"></path></svg>'
             : '<svg class="w-5 h-5 text-gray-400 mr-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>';
 
+        // UPDATE: Added dark: prefixes to text colors and hover states
         el.innerHTML = `
-                    <div class="flex items-center overflow-hidden flex-1 node-link">
-                        ${icon}
-                        <span class="text-sm text-gray-300 truncate group-hover:text-white transition-colors item-name"></span>
-                    </div>
-                    <div class="flex items-center pl-2 space-x-3">
-                        <span class="text-xs font-mono text-gray-400 item-size"></span>
-                        <button class="queue-btn text-gray-500 hover:text-red-400 p-1 rounded hover:bg-gray-700 transition-colors" title="Add to Delete Queue">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
-                        </button>
-                    </div>
-                `;
+            <div class="flex items-center overflow-hidden flex-1 node-link">
+                ${icon}
+                <span class="text-sm text-gray-800 dark:text-gray-300 truncate group-hover:text-black dark:group-hover:text-white transition-colors item-name"></span>
+            </div>
+            <div class="flex items-center pl-2 space-x-1">
+                <span class="text-xs font-mono text-gray-500 dark:text-gray-400 item-size mr-2"></span>
+                <button class="reveal-btn text-gray-400 dark:text-gray-500 hover:text-blue-500 dark:hover:text-blue-400 p-1 rounded hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors" title="Reveal in OS">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                </button>
+                <button class="queue-btn text-gray-400 dark:text-gray-500 hover:text-red-500 dark:hover:text-red-400 p-1 rounded hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors" title="Add to Delete Queue">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                </button>
+            </div>
+        `;
 
         el.querySelector('.item-name').textContent = item.name;
         el.querySelector('.item-size').textContent = formatBytes(item.size);
         el.querySelector('.node-link').onclick = () => { if (item.is_dir) loadNode(item.id); };
-        el.querySelector('.queue-btn').onclick = (e) => {
-            e.stopPropagation();
-            addToQueue(item.id, item.name, item.size, item.path);
-        };
+        el.querySelector('.reveal-btn').onclick = (e) => { e.stopPropagation(); revealInOS(item.path); };
+        el.querySelector('.queue-btn').onclick = (e) => { e.stopPropagation(); addToQueue(item.id, item.name, item.size, item.path); };
 
         container.appendChild(el);
     });
+}
+
+function renderQueue() {
+    const container = document.getElementById('queue-list');
+    container.innerHTML = '';
+
+    let totalSize = 0;
+    deleteQueue.forEach((item, id) => {
+        totalSize += item.size;
+        const el = document.createElement('div');
+        // UPDATE: Light mode borders and backgrounds
+        el.className = 'flex justify-between items-center p-2 rounded bg-white dark:bg-gray-950/50 border border-gray-200 dark:border-gray-800 hover:border-red-300 dark:hover:border-red-900/50 group shadow-sm dark:shadow-none';
+
+        el.innerHTML = `
+            <div class="flex-1 min-w-0 pr-2 path-container">
+                <div class="text-sm text-gray-800 dark:text-gray-300 truncate item-name"></div>
+                <div class="text-xs font-mono text-gray-500 dark:text-gray-500 item-size"></div>
+            </div>
+            <div class="flex items-center space-x-1">
+                <button class="reveal-btn text-gray-400 dark:text-gray-600 hover:text-blue-500 dark:hover:text-blue-400 p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors" title="Reveal in OS">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                </button>
+                <button class="remove-btn text-gray-400 dark:text-gray-600 hover:text-red-500 dark:hover:text-red-400 p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors" title="Remove from Queue">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+        `;
+
+        el.querySelector('.path-container').title = item.path;
+        el.querySelector('.item-name').textContent = item.name;
+        el.querySelector('.item-size').textContent = formatBytes(item.size);
+
+        el.querySelector('.reveal-btn').onclick = (e) => { e.stopPropagation(); revealInOS(item.path); };
+        el.querySelector('.remove-btn').onclick = (e) => { e.stopPropagation(); removeFromQueue(id); };
+
+        container.appendChild(el);
+    });
+
+    document.getElementById('queue-count').innerText = deleteQueue.size;
+    document.getElementById('queue-size').innerText = formatBytes(totalSize);
+
+    const hasItems = deleteQueue.size > 0;
+    document.getElementById('btn-trash').disabled = !hasItems;
+    document.getElementById('btn-delete').disabled = !hasItems;
 }
 
 function renderChart(data, animate) {
@@ -428,6 +495,11 @@ function renderDupeResults(results) {
 
 // ====== DELETE QUEUE LOGIC ======
 function addToQueue(id, name, size, path) {
+    if (isSystemFolder(path)) {
+        const proceed = confirm(`CRITICAL WARNING: "${name}" appears to be a protected OS or application folder.\n\nDeleting files here can cause permanent damage to your computer.\n\nAre you absolutely sure you want to queue this for deletion?`);
+        if (!proceed) return;
+    }
+
     if (!deleteQueue.has(id)) {
         deleteQueue.set(id, { name, size, path });
         renderQueue();
@@ -439,40 +511,111 @@ function removeFromQueue(id) {
     renderQueue();
 }
 
-function renderQueue() {
-    const container = document.getElementById('queue-list');
-    container.innerHTML = '';
+async function loadDrives() {
+    const res = await fetchAPI('/api/drives');
+    if (!res) return;
 
-    let totalSize = 0;
-    deleteQueue.forEach((item, id) => {
-        totalSize += item.size;
+    const grid = document.getElementById('drive-grid');
+    grid.innerHTML = '';
+
+    res.forEach(drive => {
+        const isOffline = drive.offline;
+        const pct = isOffline ? 0 : Math.round((drive.used / drive.total) * 100);
+        const freeStr = isOffline ? "Offline" : `${formatBytes(drive.free)} free of ${formatBytes(drive.total)}`;
+        const icon = drive.is_favorite
+            ? `<svg class="w-6 h-6 text-purple-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z"></path></svg>`
+            : `<svg class="w-6 h-6 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"></path></svg>`;
+
         const el = document.createElement('div');
-        el.className = 'flex justify-between items-center p-2 rounded bg-gray-950/50 border border-gray-800 hover:border-red-900/50 group';
+        el.className = `bg-white dark:bg-gray-800 rounded-xl p-5 shadow-sm hover:shadow-lg transition-all cursor-pointer border border-gray-200 dark:border-gray-700 flex flex-col group relative ${isOffline ? 'opacity-50 grayscale' : ''}`;
 
         el.innerHTML = `
-                    <div class="flex-1 min-w-0 pr-2 path-container">
-                        <div class="text-sm text-gray-300 truncate item-name"></div>
-                        <div class="text-xs font-mono text-gray-500 item-size"></div>
+            <div class="flex justify-between items-start mb-4">
+                <div class="flex items-center space-x-3">
+                    ${icon}
+                    <div>
+                        <h3 class="font-bold text-gray-900 dark:text-white">${drive.name}</h3>
+                        <p class="text-xs text-gray-500 font-mono mt-0.5 truncate max-w-[200px]" title="${drive.path}">${drive.path}</p>
                     </div>
-                    <button class="remove-btn text-gray-600 hover:text-red-400 p-1">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-                    </button>
-                `;
+                </div>
+                ${drive.is_favorite ? `<button class="fav-rm-btn text-gray-400 hover:text-red-500 transition-colors z-10"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg></button>` : ''}
+            </div>
 
-        el.querySelector('.path-container').title = item.path;
-        el.querySelector('.item-name').textContent = item.name;
-        el.querySelector('.item-size').textContent = formatBytes(item.size);
-        el.querySelector('.remove-btn').onclick = (e) => { e.stopPropagation(); removeFromQueue(id); };
+            <div class="mt-auto">
+                <div class="flex justify-between text-xs mb-1.5 font-medium ${pct > 90 ? 'text-red-500' : 'text-gray-500 dark:text-gray-400'}">
+                    <span>${pct}% Used</span>
+                    <span>${freeStr}</span>
+                </div>
+                <div class="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2.5 overflow-hidden">
+                    <div class="h-2.5 rounded-full ${pct > 90 ? 'bg-red-500' : 'bg-blue-500'} transition-all" style="width: ${pct}%"></div>
+                </div>
+            </div>
+        `;
 
-        container.appendChild(el);
+        // Click the card to scan
+        if (!isOffline) {
+            el.onclick = () => requestScan(drive.path);
+        }
+
+        // Remove Favorite Button
+        if (drive.is_favorite) {
+            el.querySelector('.fav-rm-btn').onclick = async (e) => {
+                e.stopPropagation();
+                await fetchAPI('/api/favorites', { method: 'POST', headers:{'Content-Type': 'application/json'}, body: JSON.stringify({action: 'remove', path: drive.path})});
+                loadDrives();
+            };
+        }
+
+        grid.appendChild(el);
     });
+}
 
-    document.getElementById('queue-count').innerText = deleteQueue.size;
-    document.getElementById('queue-size').innerText = formatBytes(totalSize);
+async function promptAddFavorite() {
+    const path = prompt("Enter the exact path to the Network Share or Folder (e.g., \n\\\\192.168.1.100\\Share or /Volumes/Storage):");
+    if (!path) return;
+    const name = prompt("Enter a friendly name for this location:", "My Network Drive");
+    if (!name) return;
 
-    const hasItems = deleteQueue.size > 0;
-    document.getElementById('btn-trash').disabled = !hasItems;
-    document.getElementById('btn-delete').disabled = !hasItems;
+    await fetchAPI('/api/favorites', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'add', name: name, path: path })
+    });
+    loadDrives();
+}
+
+// ====== SCANNING LOGIC ======
+async function requestScan(directPath = null) {
+    document.getElementById('btn-scan').classList.add('opacity-50', 'cursor-wait');
+
+    const options = directPath
+        ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: directPath }) }
+        : { method: 'POST' };
+
+    const res = await fetchAPI('/api/select_dir', options);
+    document.getElementById('btn-scan').classList.remove('opacity-50', 'cursor-wait');
+
+    if (res && res.status === "scanning") {
+        startPolling();
+        document.getElementById('empty-state').classList.add('hidden');
+
+        // Remove both opacity and pointer-events-none so the chart is clickable
+        document.getElementById('chart-container').classList.remove('opacity-0', 'pointer-events-none');
+
+        document.getElementById('nav-overlay').classList.remove('hidden');
+        document.getElementById('btn-dupes').disabled = true;
+    }
+}
+
+// ====== FEATURE 6: SYSTEM FOLDER WARNING ======
+function isSystemFolder(path) {
+    if (!path) return false;
+    if (path === ":::SYSTEM_SPACE:::") return true; // Block our custom inaccessible space
+
+    const p = path.toLowerCase().replace(/\\/g, '/');
+    // Matches root system directories natively across Windows and Unix
+    const sysRegex = /^([a-z]:)?\/(windows|program files|system|library|bin|sbin|usr)/;
+    return sysRegex.test(p);
 }
 
 async function executeDelete(permanent) {
@@ -500,7 +643,121 @@ async function executeDelete(permanent) {
     }
 }
 
-window.onload = () => {
+// ==========================================
+// WINDOW MANAGEMENT CONTROLS
+// ==========================================
+
+function minimizeWindow() {
+    // Check if pywebview is injected (prevents errors if running in a standard browser)
+    if (window.pywebview && window.pywebview.api) {
+        window.pywebview.api.minimize();
+    }
+}
+
+function maximizeWindow() {
+    if (window.pywebview && window.pywebview.api) {
+        window.pywebview.api.toggle_maximize();
+    }
+}
+
+function closeWindow() {
+    if (window.pywebview && window.pywebview.api) {
+        // Optional: Add a confirmation dialog here if a scan is active!
+        window.pywebview.api.close();
+    } else {
+        // Fallback if testing in a regular web browser
+        console.warn("Window close triggered, but pywebview is not active.");
+    }
+}
+
+// ====== FEATURE: REVEAL IN OS ======
+async function revealInOS(path) {
+    await fetchAPI('/api/reveal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: path })
+    });
+}
+
+// ====== FEATURE: LIGHT/DARK MODE ======
+function toggleTheme() {
+    const html = document.documentElement;
+    html.classList.toggle('dark');
+    const isDark = html.classList.contains('dark');
+
+    // Save preference
+    localStorage.theme = isDark ? 'dark' : 'light';
+    updateThemeIcon(isDark);
+
+    // Re-initialize ECharts to match the new theme
+    if (myChart) {
+        echarts.dispose(document.getElementById('chart-container'));
+        initChart();
+        if (currentNodeId) loadNode(currentNodeId, false);
+    }
+}
+
+function updateThemeIcon(isDark) {
+    const btn = document.getElementById('theme-toggle');
+    if (!btn) return;
+    if (isDark) {
+        // Sun Icon for Dark Mode (Clicking makes it light)
+        btn.innerHTML = `<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>`;
+    } else {
+        // Moon Icon for Light Mode (Clicking makes it dark)
+        btn.innerHTML = `<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path></svg>`;
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+
+    // Check local storage for theme preference
+    if (localStorage.theme === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.classList.add('dark');
+    } else {
+        document.documentElement.classList.remove('dark');
+    }
+    updateThemeIcon(document.documentElement.classList.contains('dark'));
+
     initChart();
     initDragAndDrop();
-};
+
+    loadDrives();
+
+    // 2. Chameleon Header Logic (Morphs UI for macOS users)
+    const isMac = navigator.userAgent.toLowerCase().includes('mac');
+    const header = document.getElementById('app-header');
+    const controls = document.getElementById('window-controls');
+    const title = document.getElementById('header-title');
+
+    if (isMac && header && controls && title) {
+        // Move controls to the far left side of the header
+        header.insertBefore(controls, title);
+
+        // Adjust styling so the border separates controls from the title correctly
+        controls.classList.remove('ml-4', 'pl-4', 'border-l');
+        controls.classList.add('mr-4', 'pr-4', 'border-r');
+
+        // Grab the individual buttons
+        const btnMin = document.getElementById('btn-win-min');
+        const btnMax = document.getElementById('btn-win-max');
+        const btnClose = document.getElementById('btn-win-close');
+
+        // Reorder them to Mac standard: Close -> Minimize -> Maximize
+        controls.appendChild(btnClose);
+        controls.appendChild(btnMin);
+        controls.appendChild(btnMax);
+
+        // Restyle them into Mac "Traffic Lights"
+        const macBtnBaseClass = "w-3 h-3 rounded-full flex items-center justify-center text-transparent hover:text-black/60 transition-colors shadow-inner";
+
+        btnClose.className = `${macBtnBaseClass} bg-[#ff5f56] hover:bg-[#ff5f56]`;
+        btnMin.className   = `${macBtnBaseClass} bg-[#ffbd2e] hover:bg-[#ffbd2e]`;
+        btnMax.className   = `${macBtnBaseClass} bg-[#27c93f] hover:bg-[#27c93f]`;
+
+        // Update SVGs to be tiny inner-icons for the traffic lights
+        btnClose.innerHTML = `<svg class="w-2 h-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M6 18L18 6M6 6l12 12"></path></svg>`;
+        btnMin.innerHTML   = `<svg class="w-2 h-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="4" d="M20 12H4"></path></svg>`;
+        btnMax.innerHTML   = `<svg class="w-2 h-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M12 4v16m8-8H4"></path></svg>`;
+    }
+});

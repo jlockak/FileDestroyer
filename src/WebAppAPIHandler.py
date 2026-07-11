@@ -3,6 +3,7 @@ import json
 import shutil
 import sys
 import subprocess
+import string
 from urllib.parse import urlparse, parse_qs
 from http.server import BaseHTTPRequestHandler
 from src import DiskScanner, DuplicateFinder
@@ -15,16 +16,17 @@ try:
 except ImportError:
     SEND2TRASH_AVAILABLE = False
 
+CONFIG_FILE = "disk_analyzer_config.json"
 scanner = DiskScanner.DiskScanner()
 dupe_finder = DuplicateFinder.DuplicateFinder(scanner)
 
 class WebAppAPIHandler(BaseHTTPRequestHandler):
-    
+
 
     def do_GET(self):
         parsed_url = urlparse(self.path)
         filepath = helpers.get_asset_path(os.path.join('static', 'html', 'base.html'))
-        
+
         if parsed_url.path == '/':
             self.send_response(200)
             self.send_header('Content-type', 'text/html')
@@ -32,15 +34,15 @@ class WebAppAPIHandler(BaseHTTPRequestHandler):
             with open(filepath, 'rb') as f:
                     self.wfile.write(f.read())
             return
-            
+
         # Updated to serve files specifically out of the /static/js/ sub-directory
         elif parsed_url.path.startswith('/static/js/'):
             filename = os.path.basename(parsed_url.path)
             if filename in ['tailwind.js', 'echarts.min.js', 'tailwindconfig.js', 'application.js']:
-                
+
                 # Reconstruct the proper path with the new sub-directory
                 filepath = helpers.get_asset_path(os.path.join('static', 'js', filename))
-                
+
                 if os.path.exists(filepath):
                     self.send_response(200)
                     self.send_header('Content-type', 'application/javascript')
@@ -54,13 +56,78 @@ class WebAppAPIHandler(BaseHTTPRequestHandler):
                     self.end_headers()
                     return
 
+        # <--- UPDATED: GET SYSTEM DRIVES & FAVORITES --->
+        elif parsed_url.path == '/api/drives':
+            drives = []
+
+            # 1. Fetch Native OS Drives
+            if sys.platform == 'win32':
+                for letter in string.ascii_uppercase:
+                    path = f"{letter}:\\"
+                    if os.path.exists(path):
+                        try:
+                            usage = shutil.disk_usage(path)
+                            # Ensure the drive actually has size (ignores empty CD-ROMs)
+                            if usage.total > 0:
+                                drives.append({"name": f"Local Disk ({letter}:)", "path": path, "total": usage.total, "used": usage.used, "free": usage.free, "is_favorite": False})
+                        except: pass
+            elif sys.platform == 'darwin':
+                try:
+                    usage = shutil.disk_usage("/")
+                    drives.append({"name": "Macintosh HD", "path": "/", "total": usage.total, "used": usage.used, "free": usage.free, "is_favorite": False})
+                    if os.path.exists("/Volumes"):
+                        for vol in os.listdir("/Volumes"):
+                            path = os.path.join("/Volumes", vol)
+                            if os.path.ismount(path):
+                                try:
+                                    usage = shutil.disk_usage(path)
+                                    drives.append({"name": vol, "path": path, "total": usage.total, "used": usage.used, "free": usage.free, "is_favorite": False})
+                                except: pass
+                except: pass
+            else:
+                # Linux support
+                try:
+                    usage = shutil.disk_usage("/")
+                    drives.append({"name": "Root File System", "path": "/", "total": usage.total, "used": usage.used, "free": usage.free, "is_favorite": False})
+                except: pass
+
+            # Failsafe: If no standard drives were accessible, append the OS root automatically
+            if not any(d for d in drives if not d.get('is_favorite')):
+                try:
+                    fallback = os.path.abspath(os.sep)
+                    usage = shutil.disk_usage(fallback)
+                    drives.append({"name": "Main Drive", "path": fallback, "total": usage.total, "used": usage.used, "free": usage.free, "is_favorite": False})
+                except: pass
+
+            # 2. Fetch Favorited Network Shares
+            try:
+                if os.path.exists(CONFIG_FILE):
+                    with open(CONFIG_FILE, 'r') as f:
+                        config = json.load(f)
+                        for fav in config.get('favorites', []):
+                            path = fav['path']
+                            if os.path.exists(path):
+                                usage = shutil.disk_usage(path)
+                                drives.append({"name": fav['name'], "path": path, "total": usage.total, "used": usage.used, "free": usage.free, "is_favorite": True, "offline": False})
+                            else:
+                                # Network share is disconnected
+                                drives.append({"name": fav['name'], "path": path, "total": 0, "used": 0, "free": 0, "is_favorite": True, "offline": True})
+            except Exception as e:
+                print(f"Error loading favorites: {e}")
+
+            self.send_response(200)
+            self.send_header('Content-type', 'application/json')
+            self.end_headers()
+            self.wfile.write(json.dumps(drives).encode('utf-8'))
+            return
+
         # ==========================================
         # Serve Images (like our SVG icon)
         # ==========================================
         elif parsed_url.path.startswith('/static/images/'):
             filename = os.path.basename(parsed_url.path)
             filepath = helpers.get_asset_path(os.path.join('static', 'images', filename))
-            
+
             if os.path.exists(filepath):
                 self.send_response(200)
                 # Ensure correct MIME type so the browser renders them properly
@@ -72,7 +139,7 @@ class WebAppAPIHandler(BaseHTTPRequestHandler):
                     self.send_header('Content-type', 'image/x-icon')
                 else:
                     self.send_header('Content-type', 'application/octet-stream')
-                
+
                 self.end_headers()
                 with open(filepath, 'rb') as f:
                     self.wfile.write(f.read())
@@ -82,7 +149,7 @@ class WebAppAPIHandler(BaseHTTPRequestHandler):
                 self.send_response(404)
                 self.end_headers()
                 return
-            
+
         elif parsed_url.path == '/api/status':
             self.send_response(200)
             self.send_header('Content-type', 'application/json')
@@ -94,21 +161,21 @@ class WebAppAPIHandler(BaseHTTPRequestHandler):
             }
             self.wfile.write(json.dumps(data).encode('utf-8'))
             return
-            
+
         elif parsed_url.path == '/api/node':
             query = parse_qs(parsed_url.query)
             node_id = query.get('id', [None])[0]
-            
+
             with scanner.lock:
                 node = scanner.nodes_map.get(node_id)
-                
+
             if not node:
                 self.send_response(404)
                 self.end_headers()
                 return
-                
+
             chart_data = helpers.get_chart_data(node, 0, 2).get('children', [])
-            
+
             list_data = []
             with node.lock:
                 sorted_children = sorted(node.children, key=lambda x: x.size, reverse=True)
@@ -120,7 +187,7 @@ class WebAppAPIHandler(BaseHTTPRequestHandler):
                     "is_dir": c.is_dir,
                     "path": c.path
                 })
-                
+
             self.send_response(200)
             self.send_header('Content-type', 'application/json')
             self.end_headers()
@@ -153,22 +220,35 @@ class WebAppAPIHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         parsed_url = urlparse(self.path)
-        
+
         if parsed_url.path == '/api/select_dir':
-            directory = helpers.get_native_directory()
-            
-            if directory:
-                scanner.start_scan(directory)
-                status = "scanning"
+            content_length = int(self.headers.get('Content-Length', 0))
+            path = None
+
+            # Try to grab the specific path sent by clicking a drive card
+            if content_length > 0:
+                try:
+                    body = self.rfile.read(content_length).decode('utf-8')
+                    data = json.loads(body)
+                    path = data.get('path')
+                except Exception as e:
+                    print(f"Error parsing path payload: {e}")
+
+            # If no path was provided, fallback to the OS native dialog picker
+            if not path:
+                path = helpers.get_native_directory()
+
+            if path and os.path.exists(path):
+                scanner.start_scan(path)
+                self.send_response(200)
+                self.send_header('Content-type', 'application/json')
+                self.end_headers()
+                self.wfile.write(json.dumps({"status": "scanning", "path": path}).encode('utf-8'))
             else:
-                status = "canceled"
-                
-            self.send_response(200)
-            self.send_header('Content-type', 'application/json')
-            self.end_headers()
-            self.wfile.write(json.dumps({"status": status}).encode('utf-8'))
+                self.send_response(400)
+                self.end_headers()
             return
-            
+
         elif parsed_url.path == '/api/dupes/start':
             dupe_finder.start()
             self.send_response(200)
@@ -177,27 +257,85 @@ class WebAppAPIHandler(BaseHTTPRequestHandler):
             self.wfile.write(json.dumps({"status": "started"}).encode('utf-8'))
             return
 
+        elif parsed_url.path == '/api/cancel_scan':
+            scanner.cancel_scan()
+            self.send_response(200)
+            self.send_header('Content-type', 'application/json')
+            self.end_headers()
+            self.wfile.write(json.dumps({"status": "cancelled"}).encode('utf-8'))
+            return
+
+        elif parsed_url.path == '/api/select_dir':
+            content_length = int(self.headers.get('Content-Length', 0))
+            path = None
+
+            # If the frontend sent a specific path (clicked a drive card)
+            if content_length > 0:
+                body = self.rfile.read(content_length).decode('utf-8')
+                data = json.loads(body)
+                path = data.get('path')
+
+            # If no path provided, use the OS native dialog picker
+            if not path:
+                path = helpers.get_native_directory()
+
+            if path and os.path.exists(path):
+                scanner.start_scan(path)
+                self.send_response(200)
+                self.send_header('Content-type', 'application/json')
+                self.end_headers()
+                self.wfile.write(json.dumps({"status": "scanning", "path": path}).encode('utf-8'))
+            else:
+                self.send_response(400)
+                self.end_headers()
+            return
+
+        # <--- NEW: SAVE FAVORITES --->
+        elif parsed_url.path == '/api/favorites':
+            content_length = int(self.headers.get('Content-Length', 0))
+            body = self.rfile.read(content_length).decode('utf-8')
+            data = json.loads(body)
+
+            config = {'favorites': []}
+            if os.path.exists(CONFIG_FILE):
+                with open(CONFIG_FILE, 'r') as f:
+                    config = json.load(f)
+
+            if data.get('action') == 'add':
+                config['favorites'].append({"name": data.get('name'), "path": data.get('path')})
+            elif data.get('action') == 'remove':
+                config['favorites'] = [f for f in config.get('favorites', []) if f['path'] != data.get('path')]
+
+            with open(CONFIG_FILE, 'w') as f:
+                json.dump(config, f)
+
+            self.send_response(200)
+            self.send_header('Content-type', 'application/json')
+            self.end_headers()
+            self.wfile.write(json.dumps({"success": True}).encode('utf-8'))
+            return
+
         elif parsed_url.path == '/api/delete':
             content_length = int(self.headers['Content-Length'])
             body = json.loads(self.rfile.read(content_length))
-            
+
             ids_to_delete = body.get('ids', [])
             permanent = body.get('permanent', False)
-            
+
             success = True
             for n_id in ids_to_delete:
                 with scanner.lock:
                     node = scanner.nodes_map.get(n_id)
-                    
+
                 if not node or not os.path.exists(node.path): continue
-                    
+
                 try:
                     if permanent or not SEND2TRASH_AVAILABLE:
                         if node.is_dir: shutil.rmtree(node.path)
                         else: os.remove(node.path)
                     else:
                         send2trash(node.path)
-                        
+
                     if node.parent:
                         node.parent.add_size(-node.size)
                         with node.parent.lock:
@@ -205,11 +343,39 @@ class WebAppAPIHandler(BaseHTTPRequestHandler):
                                 node.parent.children.remove(node)
                 except Exception:
                     success = False
-            
+
             self.send_response(200)
             self.send_header('Content-type', 'application/json')
             self.end_headers()
             self.wfile.write(json.dumps({"success": success}).encode('utf-8'))
+            return
+
+        elif parsed_url.path == '/api/reveal':
+            content_length = int(self.headers.get('Content-Length', 0))
+            if content_length > 0:
+                body = self.rfile.read(content_length).decode('utf-8')
+                data = json.loads(body)
+                path = data.get('path')
+
+                if path and os.path.exists(path):
+                    import subprocess
+                    try:
+                        if sys.platform == 'win32':
+                            # Windows: Opens Explorer and selects the specific file
+                            subprocess.run(['explorer', '/select,', os.path.normpath(path)])
+                        elif sys.platform == 'darwin':
+                            # macOS: Opens Finder and reveals the specific file
+                            subprocess.run(['open', '-R', path])
+                        else:
+                            # Linux fallback: Opens the directory containing the file
+                            subprocess.run(['xdg-open', os.path.dirname(path)])
+                    except Exception as e:
+                        print(f"Error revealing path {path}: {e}")
+
+            self.send_response(200)
+            self.send_header('Content-type', 'application/json')
+            self.end_headers()
+            self.wfile.write(json.dumps({"success": True}).encode('utf-8'))
             return
 
     def log_message(self, format, *args):

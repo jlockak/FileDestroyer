@@ -2,6 +2,12 @@ import sys
 import os
 import subprocess
 
+try:
+    import webview
+    PYWEBVIEW_AVAILABLE = True
+except ImportError:
+    PYWEBVIEW_AVAILABLE = False
+
 def get_asset_path(relative_path):
     """
     Get absolute path to resource, works for dev and for PyInstaller.
@@ -11,7 +17,7 @@ def get_asset_path(relative_path):
         base_path = sys._MEIPASS
     except Exception:
         base_path = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)),".."))
-    
+
     return os.path.join(base_path, relative_path)
 
 def get_chart_data(node, current_depth=0, max_depth=2):
@@ -43,6 +49,16 @@ def get_chart_data(node, current_depth=0, max_depth=2):
 
 def get_native_directory():
     try:
+        # 1. PROPER FIX: Use PyWebView's built-in native UI dialog!
+        # This completely bypasses the PyInstaller/sys.executable bug and uses
+        # the OS's native main thread to spawn a beautiful dialog box.
+        if PYWEBVIEW_AVAILABLE and len(webview.windows) > 0:
+            result = webview.windows[0].create_file_dialog(webview.FileDialog.FOLDER)
+            if result and isinstance(result, tuple) and len(result) > 0:
+                return result[0]
+            return None
+
+        # 2. Mac Browser Fallback (if running locally without the native window)
         if sys.platform == 'darwin':
             script = '''
             tell application (path to frontmost application as text)
@@ -52,19 +68,31 @@ def get_native_directory():
             '''
             result = subprocess.run(['osascript', '-e', script], capture_output=True, text=True)
             return result.stdout.strip() if result.stdout else None
-            
-        elif sys.platform == 'win32':
-            ps_script = '''
-            $app = New-Object -com Shell.Application
-            $folder = $app.BrowseForFolder(0, "Select Directory to Scan", 0, 0)
-            if ($folder) { Write-Output $folder.Self.Path }
-            '''
-            result = subprocess.run(["powershell", "-Command", ps_script], capture_output=True, text=True, creationflags=0x08000000)
-            return result.stdout.strip() if result.stdout else None
-            
+
+        # 3. Windows Browser Fallback
         else:
-            py_script = "import tkinter as tk, tkinter.filedialog as fd; root=tk.Tk(); root.attributes('-topmost', True); root.withdraw(); print(fd.askdirectory()); root.destroy()"
-            result = subprocess.run([sys.executable, "-c", py_script], capture_output=True, text=True)
-            return result.stdout.strip() if result.stdout else None
-    except Exception:
+            py_script = (
+                "import tkinter as tk, tkinter.filedialog as fd; "
+                "root=tk.Tk(); "
+                "root.attributes('-topmost', True); "
+                "root.withdraw(); "
+                "print(fd.askdirectory()); "
+                "root.destroy()"
+            )
+            creationflags = 0x08000000 if sys.platform == 'win32' else 0
+            result = subprocess.run(
+                [sys.executable, "-c", py_script],
+                capture_output=True,
+                text=True,
+                creationflags=creationflags
+            )
+            path = result.stdout.strip() if result.stdout else None
+
+            # Protection check: Make sure we didn't capture the app's startup banner
+            if path and os.path.exists(path):
+                return path
+            return None
+
+    except Exception as e:
+        print(f"Error launching dialog: {e}")
         return None

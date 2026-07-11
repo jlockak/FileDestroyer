@@ -4,7 +4,7 @@ import time
 import socket
 import webbrowser
 from http.server import HTTPServer
-from src import WebAppAPIHandler, helpers
+from src import WebAppAPIHandler, helpers, WindowAPI
 
 # Safely attempt to load native webview wrapper
 try:
@@ -21,34 +21,37 @@ def find_free_port():
 
 def main():
     print("\n--- File Destroyer (Airgapped / Offline Edition) ---")
-    
+
     port = find_free_port()
     server = HTTPServer(('localhost', port), WebAppAPIHandler.WebAppAPIHandler)
-    
+
     # Run the server in a background thread so the main thread can host the UI
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    
+
     print(f"Backend Server running securely on http://localhost:{port}")
-        
+
     app_url = f"http://localhost:{port}"
-    
+
     if PYWEBVIEW_AVAILABLE:
         print("[BACKEND] Launching native window via PyWebView...")
-        
+
         # Look for the .png version of the icon for the window title bar/taskbar
         icon_path = helpers.get_asset_path(os.path.join('static', 'images', 'icon.ico'))
-        
+
+        window_api = WindowAPI.WindowAPI()
+
         # Creates a standalone native window using the OS's built-in web engine
         webview.create_window(
-            'File Destroyer', 
-            app_url, 
-            width=1280, 
-            height=800, 
+            'File Destroyer',
+            app_url,
+            width=1280,
+            height=800,
             background_color='#030712',
             frameless=True,
-            easy_drag=False
+            easy_drag=False,
+            js_api=window_api
         )
-        
+
         # Send icon into the start() parameter if it exists
         if os.path.exists(icon_path):
             webview.start(icon=icon_path)
@@ -64,8 +67,9 @@ def main():
                 time.sleep(1)
         except KeyboardInterrupt:
             pass
-            
+
     print("\n[BACKEND] Shutting down server gracefully...")
+    server.shutdown()
     server.server_close()
 
 if __name__ == "__main__":

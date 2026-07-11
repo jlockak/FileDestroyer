@@ -12,12 +12,6 @@ pillow==12.2.0
 proxy-tools==0.1.0
 pyinstaller==6.21.0
 pyinstaller-hooks-contrib==2026.6
-pyobjc-core==12.2.1
-pyobjc-framework-cocoa==12.2.1
-pyobjc-framework-quartz==12.2.1
-pyobjc-framework-security==12.2.1
-pyobjc-framework-uniformtypeidentifiers==12.2.1
-pyobjc-framework-webkit==12.2.1
 pyparsing==3.3.2
 python-dateutil==2.9.0.post0
 pywebview==6.2.1

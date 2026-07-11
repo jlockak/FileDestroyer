@@ -2,6 +2,7 @@ import queue
 import os
 import threading
 import sys
+import shutil
 from src import TreeNode
 
 class DiskScanner:
@@ -11,6 +12,7 @@ class DiskScanner:
         self.scanned_count = 0
         self.nodes_map = {}
         self.lock = threading.Lock()
+        self.cancel_requested = False  # FIXED: Re-added the flag!
 
     def start_scan(self, start_path):
         with self.lock:
@@ -19,8 +21,13 @@ class DiskScanner:
             self.root_node = TreeNode.TreeNode(start_path, is_dir=True)
             self.nodes_map[str(id(self.root_node))] = self.root_node
             self.is_scanning = True
+            self.cancel_requested = False  # FIXED: Reset flag on start
 
         threading.Thread(target=self._scan_worker, args=(start_path,), daemon=True).start()
+
+    def cancel_scan(self):
+        # FIXED: Re-added the method the API calls to stop the scan
+        self.cancel_requested = True
 
     def _scan_worker(self, start_path):
         dirs_to_scan = queue.Queue()
@@ -40,10 +47,16 @@ class DiskScanner:
 
         try:
             while not dirs_to_scan.empty():
+                if self.cancel_requested:
+                    break
+
                 current_node = dirs_to_scan.get()
                 try:
                     with os.scandir(current_node.path) as it:
                         for entry in it:
+                            if self.cancel_requested:
+                                break
+
                             try:
                                 # Skip symlinks and Windows junctions to prevent infinite loops
                                 if entry.is_symlink(): continue
@@ -76,7 +89,6 @@ class DiskScanner:
                                 if is_dir:
                                     dirs_to_scan.put(child)
                                 else:
-                                    # Fallback gracefully if st_blocks doesn't exist (which it doesn't on Windows)
                                     actual_size = st.st_blocks * 512 if hasattr(st, 'st_blocks') else st.st_size
                                     child.add_size(actual_size)
 
@@ -87,4 +99,24 @@ class DiskScanner:
                 except (PermissionError, OSError):
                     current_node.access_denied = True
         finally:
+            try:
+                # Only run the inaccessible space math if the scan finished naturally
+                if not self.cancel_requested and os.path.ismount(start_path):
+                    usage = shutil.disk_usage(start_path)
+                    unaccounted = usage.used - self.root_node.size
+
+                    if unaccounted > 50 * 1024 * 1024:
+                        hidden_node = TreeNode.TreeNode(":::SYSTEM_SPACE:::", is_dir=False, parent=self.root_node)
+                        hidden_node.name = "Inaccessible / System Space"
+                        hidden_node.access_denied = True
+
+                        with self.root_node.lock:
+                            self.root_node.children.append(hidden_node)
+                        with self.lock:
+                            self.nodes_map[str(id(hidden_node))] = hidden_node
+
+                        hidden_node.add_size(unaccounted)
+            except Exception as e:
+                print(f"Error calculating inaccessible space: {e}")
+
             self.is_scanning = False

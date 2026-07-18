@@ -259,6 +259,15 @@ async function returnToHome() {
     // 5. Reset JS state variables
     currentNodeId = null;
     parentNodeId = null;
+    if (pollInterval) {
+        clearInterval(pollInterval);
+        pollInterval = null;
+    }
+    
+    // Reset top navbar UI
+    document.getElementById('status-indicator').classList.add('opacity-0');
+    document.getElementById('btn-cancel').classList.add('hidden');
+    document.getElementById('btn-scan').classList.remove('hidden');
 
     // 6. Show the dashboard and refresh the drive data
     document.getElementById('empty-state').classList.remove('hidden');

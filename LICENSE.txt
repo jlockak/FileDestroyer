@@ -1,0 +1,39 @@
+Copyright (c) 2026 Jeremy Laughlin. All Rights Reserved.
+
+PROPRIETARY AND CONFIDENTIAL
+
+This software and its associated source code ("File Destroyer") are the
+proprietary property of Jeremy Laughlin.
+
+1. PERMITTED USE
+This license is granted exclusively to employees and authorized contractors of
+Lockheed Martin. You are granted a limited, non-exclusive license to modify and
+execute this software solely for internal business workflows at Lockheed Martin.
+If you are not an employee or authorized agent of this organization, you have no
+rights to possess or use this software.
+
+2. RESTRICTIONS
+You may NOT:
+a) Distribute, share, publicly host, or transfer this software (or any modified
+   versions thereof) to the general public or outside of your authorized
+   organization.
+b) Sell, rent, lease, or monetize this software in any way.
+c) Incorporate or bundle this software, in whole or in part, into any commercial
+   product, application, or service intended for external release.
+d) Remove or alter any copyright or proprietary notices.
+
+3. OWNERSHIP
+All rights, title, and interest in and to the software, including any
+modifications, translations, or derivative works created for internal network
+adaptation, remain the exclusive property of the original author,
+Jeremy Laughlin. The author reserves the exclusive right to publicly distribute,
+license, or monetize this software.
+
+4. DISCLAIMER OF WARRANTY
+THIS SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHOR BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF
+CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE (INCLUDING, BUT NOT
+LIMITED TO, ACCIDENTAL DATA LOSS OR FILE DELETION).

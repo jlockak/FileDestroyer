@@ -636,6 +636,9 @@ async function loadDrives() {
 
         grid.appendChild(el);
     });
+    
+    // Check for updates whenever we return to the drives screen
+    checkUpdate();
 }
 
 async function promptAddFavorite() {
@@ -832,3 +835,49 @@ document.addEventListener('DOMContentLoaded', () => {
         btnMax.innerHTML   = `<svg class="w-2 h-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M12 4v16m8-8H4"></path></svg>`;
     }
 });
+
+// ====== SETTINGS AND UPDATES LOGIC ======
+
+async function openSettings() {
+    const res = await fetchAPI('/api/settings');
+    if (res) {
+        document.getElementById('update-path-input').value = res.update_path || "";
+    }
+    document.getElementById('settings-modal').classList.remove('hidden');
+}
+
+function closeSettings() {
+    document.getElementById('settings-modal').classList.add('hidden');
+}
+
+async function saveSettings() {
+    const path = document.getElementById('update-path-input').value;
+    const res = await fetchAPI('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ update_path: path })
+    });
+    if (res && res.success) {
+        closeSettings();
+        checkUpdate(); // Check for updates after saving new path
+    }
+}
+
+async function checkUpdate() {
+    const res = await fetchAPI('/api/update/check');
+    if (res && res.update_available) {
+        const banner = document.getElementById('update-banner');
+        if (banner) {
+            banner.classList.remove('hidden');
+            document.getElementById('update-version-text').innerText = `Version ${res.latest_version} is available.`;
+        }
+    }
+}
+
+async function applyUpdate() {
+    const overlay = document.getElementById('update-progress-overlay');
+    if (overlay) {
+        overlay.classList.remove('hidden');
+    }
+    await fetchAPI('/api/update/apply', { method: 'POST' });
+}

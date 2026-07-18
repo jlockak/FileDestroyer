@@ -42,6 +42,9 @@
         </div>
 
         <div id="window-controls" class="flex items-center space-x-2 pywebview-no-drag ml-4 pl-4 border-l border-gray-200 dark:border-gray-700">
+            <button id="btn-settings" onclick="openSettings()" class="p-2 text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 rounded transition-colors" title="Settings">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+            </button>
             <button id="btn-win-min" onclick="minimizeWindow()" class="p-2 text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 rounded transition-colors" title="Minimize">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4"></path></svg>
             </button>
@@ -72,7 +75,19 @@
             </div>
 
             <div id="empty-state" class="absolute inset-0 z-50 flex flex-col items-center justify-start p-10 bg-gray-50 dark:bg-gray-950 transition-colors duration-300 overflow-y-auto">
-                <h2 class="text-3xl font-bold text-gray-800 dark:text-gray-100 mb-8 mt-10">Select a Drive to Analyze</h2>
+                
+                <div id="update-banner" class="hidden w-full max-w-6xl bg-gradient-to-r from-green-500 to-emerald-600 rounded-xl p-4 mb-6 shadow-lg flex items-center justify-between text-white">
+                    <div class="flex items-center space-x-3">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                        <div>
+                            <h3 class="font-bold text-lg">Update Available!</h3>
+                            <p class="text-sm opacity-90" id="update-version-text">Version X.Y.Z is available.</p>
+                        </div>
+                    </div>
+                    <button onclick="applyUpdate()" class="bg-white text-green-700 px-6 py-2 rounded-lg font-bold shadow hover:bg-green-50 transition-colors">Install Update</button>
+                </div>
+                
+                <h2 class="text-3xl font-bold text-gray-800 dark:text-gray-100 mb-8 mt-2">Select a Drive to Analyze</h2>
 
                 <div id="drive-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 w-full max-w-6xl"></div>
 
@@ -135,6 +150,34 @@
             </div>
             <div class="p-6 flex-1 overflow-y-auto" id="dupe-content"></div>
         </div>
+    </div>
+    <div id="settings-modal" class="fixed inset-0 bg-black/40 dark:bg-black/80 z-50 hidden flex justify-center items-center backdrop-blur-sm transition-colors duration-300">
+        <div class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 w-11/12 max-w-lg rounded-xl shadow-2xl flex flex-col transition-colors duration-300">
+            <div class="p-5 border-b border-gray-200 dark:border-gray-800 flex justify-between items-center bg-gray-50 dark:bg-gray-850 rounded-t-xl transition-colors duration-300">
+                <h2 class="text-xl font-bold text-gray-900 dark:text-white flex items-center">
+                    <svg class="w-6 h-6 mr-2 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                    Settings
+                </h2>
+                <button onclick="closeSettings()" class="text-gray-400 hover:text-gray-900 dark:hover:text-white bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg p-2 transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            <div class="p-6">
+                <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Update Network Folder Path</label>
+                <input type="text" id="update-path-input" class="w-full px-4 py-2 border border-gray-300 dark:border-gray-700 rounded-lg focus:ring-blue-500 focus:border-blue-500 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder-gray-400" placeholder="e.g. \\server\share\updates">
+                <p class="text-xs text-gray-500 mt-2">The application will automatically check this folder for an 'update_info.json' file.</p>
+                <div class="mt-6 flex justify-end space-x-3">
+                    <button onclick="saveSettings()" class="bg-blue-600 text-white px-5 py-2 rounded-lg text-sm font-semibold hover:bg-blue-700 transition">Save Settings</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Update Status Overlay -->
+    <div id="update-progress-overlay" class="fixed inset-0 bg-black/60 z-[60] hidden flex flex-col justify-center items-center backdrop-blur-md">
+        <div class="animate-spin rounded-full h-16 w-16 border-b-2 border-white mb-4"></div>
+        <h2 class="text-2xl font-bold text-white">Installing Update...</h2>
+        <p class="text-gray-200 mt-2">The application will restart shortly.</p>
     </div>
 </body>
 </html>

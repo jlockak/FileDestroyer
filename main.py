@@ -1,10 +1,24 @@
 import os
+import sys
+import glob
 import threading
 import time
 import socket
 import webbrowser
 from http.server import HTTPServer
 from src import WebAppAPIHandler, helpers, WindowAPI
+
+# Cleanup any _old.exe files leftover from a bare executable update
+try:
+    exe_dir = os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else os.getcwd()
+    old_exes = glob.glob(os.path.join(exe_dir, "*_old.exe"))
+    for old_exe in old_exes:
+        try:
+            os.remove(old_exe)
+        except OSError:
+            pass
+except Exception as e:
+    print(f"[BACKEND] Cleanup error: {e}")
 
 # Safely attempt to load native webview wrapper
 try:

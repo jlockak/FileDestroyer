@@ -8,6 +8,7 @@ from urllib.parse import urlparse, parse_qs
 from http.server import BaseHTTPRequestHandler
 from src import DiskScanner, DuplicateFinder
 from src import helpers
+from src import version
 
 # Safely attempt to load safe deletion library
 try:
@@ -215,6 +216,44 @@ class WebAppAPIHandler(BaseHTTPRequestHandler):
             self.wfile.write(json.dumps(data).encode('utf-8'))
             return
 
+        elif parsed_url.path == '/api/settings':
+            self.send_response(200)
+            self.send_header('Content-type', 'application/json')
+            self.end_headers()
+            data = {"update_path": ""}
+            if os.path.exists(CONFIG_FILE):
+                try:
+                    with open(CONFIG_FILE, 'r') as f:
+                        config = json.load(f)
+                        data["update_path"] = config.get("update_path", "")
+                except: pass
+            self.wfile.write(json.dumps(data).encode('utf-8'))
+            return
+
+        elif parsed_url.path == '/api/update/check':
+            self.send_response(200)
+            self.send_header('Content-type', 'application/json')
+            self.end_headers()
+            result = {"update_available": False, "latest_version": version.VERSION}
+            try:
+                if os.path.exists(CONFIG_FILE):
+                    with open(CONFIG_FILE, 'r') as f:
+                        config = json.load(f)
+                        upath = config.get("update_path", "")
+                        if upath and os.path.exists(upath):
+                            info_file = os.path.join(upath, "update_info.json")
+                            if os.path.exists(info_file):
+                                with open(info_file, 'r') as u_f:
+                                    u_info = json.load(u_f)
+                                    # Simple string compare (assumes x.y.z format)
+                                    if u_info.get("latest_version", version.VERSION) > version.VERSION:
+                                        result["update_available"] = True
+                                        result.update(u_info)
+            except Exception as e:
+                print(f"Error checking update: {e}")
+            self.wfile.write(json.dumps(result).encode('utf-8'))
+            return
+
         self.send_response(404)
         self.end_headers()
 
@@ -377,6 +416,115 @@ class WebAppAPIHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(json.dumps({"success": True}).encode('utf-8'))
             return
+        elif parsed_url.path == '/api/settings':
+            content_length = int(self.headers.get('Content-Length', 0))
+            if content_length > 0:
+                body = self.rfile.read(content_length).decode('utf-8')
+                data = json.loads(body)
+                update_path = data.get('update_path')
+                config = {}
+                if os.path.exists(CONFIG_FILE):
+                    try:
+                        with open(CONFIG_FILE, 'r') as f:
+                            config = json.load(f)
+                    except: pass
+                config["update_path"] = update_path
+                with open(CONFIG_FILE, 'w') as f:
+                    json.dump(config, f)
+            self.send_response(200)
+            self.send_header('Content-type', 'application/json')
+            self.end_headers()
+            self.wfile.write(json.dumps({"success": True}).encode('utf-8'))
+            return
 
+        elif parsed_url.path == '/api/update/apply':
+            self.send_response(200)
+            self.send_header('Content-type', 'application/json')
+            self.end_headers()
+            self.wfile.write(json.dumps({"success": True}).encode('utf-8'))
+            
+            # Read config to get network path
+            config = {}
+            if os.path.exists(CONFIG_FILE):
+                try:
+                    with open(CONFIG_FILE, 'r') as f:
+                        config = json.load(f)
+                except: pass
+            
+            upath = config.get("update_path", "")
+            if not upath or not os.path.exists(upath):
+                return
+                
+            info_file = os.path.join(upath, "update_info.json")
+            if not os.path.exists(info_file):
+                return
+                
+            with open(info_file, 'r') as u_f:
+                u_info = json.load(u_f)
+                
+            update_type = u_info.get("update_type", "installer")
+            file_name = u_info.get("file")
+            if not file_name:
+                return
+                
+            source_file = os.path.join(upath, file_name)
+            if not os.path.exists(source_file):
+                return
+                
+            import tempfile
+            temp_dir = tempfile.gettempdir()
+            dest_file = os.path.join(temp_dir, file_name)
+            
+            try:
+                if update_type == "installer":
+                    shutil.copy2(source_file, dest_file)
+                    subprocess.Popen([dest_file, '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'])
+                    os._exit(0)
+                    
+                elif update_type == "executable":
+                    # Rename current executable to _old.exe
+                    current_exe = sys.executable
+                    if getattr(sys, 'frozen', False):
+                        old_exe = current_exe.replace(".exe", "_old.exe")
+                        os.rename(current_exe, old_exe)
+                        shutil.copy2(source_file, current_exe)
+                        subprocess.Popen([current_exe])
+                        os._exit(0)
+                        
+                elif update_type == "folder":
+                    import zipfile
+                    # Extract zip to temp dir
+                    extract_dir = os.path.join(temp_dir, "filedestroyer_update_" + str(int(time.time())))
+                    os.makedirs(extract_dir, exist_ok=True)
+                    
+                    # Assume source_file is a zip
+                    with zipfile.ZipFile(source_file, 'r') as zip_ref:
+                        zip_ref.extractall(extract_dir)
+                        
+                    current_dir = os.getcwd()
+                    
+                    # Create a batch script to do the copy and restart
+                    bat_path = os.path.join(temp_dir, "update_filedestroyer.bat")
+                    bat_content = f"""@echo off
+timeout /t 2 /nobreak > nul
+xcopy /s /y /e "{extract_dir}\\*" "{current_dir}\\"
+cd /d "{current_dir}"
+if exist run.bat (
+    start run.bat
+) else (
+    start python main.py
+)
+del "%~f0"
+"""
+                    with open(bat_path, 'w') as f:
+                        f.write(bat_content)
+                        
+                    # Detached process creation flag for Windows (0x00000008)
+                    DETACHED_PROCESS = 0x00000008
+                    subprocess.Popen(['cmd.exe', '/c', bat_path], creationflags=DETACHED_PROCESS)
+                    os._exit(0)
+            except Exception as e:
+                print(f"Update error: {e}")
+            return
     def log_message(self, format, *args):
         pass

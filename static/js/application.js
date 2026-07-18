@@ -13,6 +13,19 @@ let dragGhost = null;
 let startX = 0, startY = 0;
 let isDragging = false;
 
+// Build the Premium "Dracula" palette dynamically from Tailwind Config
+const dColors = tailwind.config.theme.extend.colors.dracula;
+const CHART_COLORS = [
+    dColors.pink,
+    dColors.purple,
+    dColors.cyan,
+    dColors.green,
+    dColors.yellow,
+    dColors.orange,
+    dColors.red,
+    dColors.blue
+];
+
 function initChart() {
     const chartDom = document.getElementById('chart-container');
     const isDark = document.documentElement.classList.contains('dark');
@@ -223,6 +236,38 @@ function goUp() {
     if (parentNodeId) loadNode(parentNodeId);
 }
 
+async function returnToHome() {
+    // 1. Cancel any active scans gracefully in the background
+    const status = await fetchAPI('/api/status');
+    if (status && status.is_scanning) {
+        cancelScan();
+    }
+
+    // 2. Hide chart and navigation overlay
+    document.getElementById('chart-container').classList.add('opacity-0', 'pointer-events-none');
+    document.getElementById('nav-overlay').classList.add('hidden');
+
+    // 3. Clear ECharts to free memory and avoid ghost data flashes
+    if (myChart) myChart.clear();
+
+    // 4. Clear the details panel
+    document.getElementById('details-title').innerText = "Contents";
+    document.getElementById('details-size').innerText = "0 B";
+    document.getElementById('details-list').innerHTML = '';
+    document.getElementById('current-path').innerText = '';
+
+    // 5. Reset JS state variables
+    currentNodeId = null;
+    parentNodeId = null;
+
+    // 6. Show the dashboard and refresh the drive data
+    document.getElementById('empty-state').classList.remove('hidden');
+
+    document.getElementById('chart-center-text').classList.add('opacity-0');
+
+    loadDrives();
+}
+
 async function loadNode(nodeId, animate = true) {
     const data = await fetchAPI(`/api/node?id=${nodeId}`);
     if (!data) return;
@@ -230,10 +275,16 @@ async function loadNode(nodeId, animate = true) {
     currentNodeId = data.id;
     parentNodeId = data.parent_id;
 
+    // Existing sidebar data...
     document.getElementById('details-title').innerText = data.name;
     document.getElementById('details-title').title = data.path;
     document.getElementById('details-size').innerText = formatBytes(data.size);
     document.getElementById('current-path').innerText = data.path;
+
+    // --- NEW: Inject data into Donut Hole ---
+    document.getElementById('center-title').innerText = data.name;
+    document.getElementById('center-size').innerText = formatBytes(data.size);
+    document.getElementById('chart-center-text').classList.remove('opacity-0');
 
     renderDetailsList(data.list_data);
     renderChart(data, animate);
@@ -248,29 +299,35 @@ function renderDetailsList(items) {
         return;
     }
 
-    items.forEach(item => {
+    items.forEach((item, index) => {
         const el = document.createElement('div');
-        // UPDATE: Added light-mode hover backgrounds and border colors
-        el.className = 'list-item-anim flex justify-between items-center p-2 rounded hover:bg-gray-100 dark:hover:bg-gray-800 group cursor-pointer border border-transparent hover:border-gray-200 dark:hover:border-gray-700';
+
+        // --- NEW: Zebra Striping ---
+        const zebraClass = index % 2 === 0 ? 'bg-transparent' : 'bg-gray-100/50 dark:bg-gray-800/30';
+
+        el.className = `list-item-anim flex justify-between items-center p-2 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700 group cursor-pointer border border-transparent transition-colors ${zebraClass}`;
 
         el.draggable = true;
         el.title = "Drag item to queue or click to navigate";
         el.ondragstart = (e) => {
-            e.dataTransfer.setData('application/json', JSON.stringify({
-                id: item.id, name: item.name, size: item.size, path: item.path
-            }));
+            e.dataTransfer.setData('application/json', JSON.stringify({ id: item.id, name: item.name, size: item.size, path: item.path }));
             e.dataTransfer.effectAllowed = 'copy';
         };
 
-        const icon = item.is_dir
-            ? '<svg class="w-5 h-5 text-blue-500 dark:text-blue-400 mr-3 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z"></path></svg>'
-            : '<svg class="w-5 h-5 text-gray-400 mr-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>';
+        // --- NEW: Color Swatch (Matches the ECharts algorithm perfectly) ---
+        const color = CHART_COLORS[index % CHART_COLORS.length];
+        const swatch = `<div class="w-3 h-3 rounded-full mr-3 flex-shrink-0 shadow-sm" style="background-color: ${color}"></div>`;
 
-        // UPDATE: Added dark: prefixes to text colors and hover states
+        const icon = item.is_dir
+            ? '<svg class="w-5 h-5 text-blue-500 dark:text-blue-400 mr-2 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z"></path></svg>'
+            : '<svg class="w-5 h-5 text-gray-400 mr-2 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>';
+
+        // --- NEW: Better Typography (font-medium added) ---
         el.innerHTML = `
             <div class="flex items-center overflow-hidden flex-1 node-link">
+                ${swatch}
                 ${icon}
-                <span class="text-sm text-gray-800 dark:text-gray-300 truncate group-hover:text-black dark:group-hover:text-white transition-colors item-name"></span>
+                <span class="text-sm text-gray-800 dark:text-gray-300 font-medium truncate group-hover:text-black dark:group-hover:text-white transition-colors item-name"></span>
             </div>
             <div class="flex items-center pl-2 space-x-1">
                 <span class="text-xs font-mono text-gray-500 dark:text-gray-400 item-size mr-2"></span>
@@ -338,27 +395,29 @@ function renderQueue() {
 }
 
 function renderChart(data, animate) {
+    const isDark = document.documentElement.classList.contains('dark');
+    // Match the border exactly to the base.html background colors
+    const borderColor = isDark ? '#030712' : '#f9fafb';
+
     const option = {
         backgroundColor: 'transparent',
+        color: CHART_COLORS,
         series: {
             type: 'sunburst',
             data: data.chart_data,
-            radius: ['20%', '90%'],
-            itemStyle: { borderRadius: 4, borderWidth: 2, borderColor: '#030712' },
-            label: {
-                show: false
-            },
-            color: ['#3b82f6', '#8b5cf6', '#ec4899', '#f43f5e', '#f59e0b', '#10b981', '#06b6d4', '#6366f1'],
+            radius: ['35%', '90%'], // Increased inner radius for the Donut Hole text
+            itemStyle: { borderRadius: 4, borderWidth: 2, borderColor: borderColor },
+            label: { show: false },
             animationDurationUpdate: animate ? 700 : 0
         },
         tooltip: {
-            backgroundColor: 'rgba(17, 24, 39, 0.9)',
-            borderColor: '#374151',
-            textStyle: { color: '#e5e7eb' },
+            backgroundColor: isDark ? 'rgba(17, 24, 39, 0.9)' : 'rgba(255, 255, 255, 0.9)',
+            borderColor: isDark ? '#374151' : '#e5e7eb',
+            textStyle: { color: isDark ? '#e5e7eb' : '#111827' },
             formatter: function (info) {
                 return `<div class="font-bold">${info.name}</div>
-                                <div class="font-mono text-blue-400">${formatBytes(info.value)}</div>
-                                <div class="text-xs text-gray-400 mt-1 italic">Click to open, Drag to Queue</div>`;
+                        <div class="font-mono text-blue-500">${formatBytes(info.value)}</div>
+                        <div class="text-xs text-gray-400 mt-1 italic">Click to open, Drag to Queue</div>`;
             }
         }
     };
@@ -587,6 +646,9 @@ async function promptAddFavorite() {
 // ====== SCANNING LOGIC ======
 async function requestScan(directPath = null) {
     document.getElementById('btn-scan').classList.add('opacity-50', 'cursor-wait');
+
+    currentNodeId = null;
+    parentNodeId = null;
 
     const options = directPath
         ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: directPath }) }

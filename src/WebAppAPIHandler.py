@@ -84,10 +84,10 @@ class WebAppAPIHandler(BaseHTTPRequestHandler):
             self.wfile.write(html_content.encode('utf-8'))
             return
 
-        # Updated to serve files specifically out of the /static/js/ sub-directory
+        # Serve files specifically out of the /static/js/ sub-directory
         elif parsed_url.path.startswith('/static/js/'):
             filename = os.path.basename(parsed_url.path)
-            if filename in ['tailwind.js', 'echarts.min.js', 'tailwindconfig.js', 'application.js']:
+            if filename.endswith('.js'):
 
                 # Reconstruct the proper path with the new sub-directory
                 filepath = helpers.get_asset_path(os.path.join('static', 'js', filename))

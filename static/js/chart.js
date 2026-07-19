@@ -1,10 +1,17 @@
+/**
+ * Initializes the ECharts sunburst visualization.
+ * Configures event listeners for chart interactions, including custom drag-and-drop mechanics
+ * to allow dragging chart segments directly into the deletion queue.
+ */
 function initChart() {
     const chartDom = document.getElementById('chart-container');
     const isDark = document.documentElement.classList.contains('dark');
+    
+    // Initialize the chart instance with the appropriate color theme
     myChart = echarts.init(chartDom, isDark ? 'dark' : 'light');
     window.addEventListener('resize', () => myChart.resize());
 
-    // 1. Chart Mousedown
+    // 1. Chart Mousedown - Captures the start of a potential drag action
     myChart.on('mousedown', function (params) {
         if (params.data && params.data.nodeId) {
             chartDragData = params.data;
@@ -14,24 +21,25 @@ function initChart() {
         }
     });
 
-    // 2. Chart Click
+    // 2. Chart Click - Navigates deeper into the clicked directory if not dragging
     myChart.on('click', function (params) {
-        if (isDragging) return;
+        if (isDragging) return; // Prevent navigation if the user was just dragging the node
         if (params.data && params.data.nodeId) {
             loadNode(params.data.nodeId);
         }
     });
 
-    // 3. Global Mouse Move (Handle floating drag ghost)
+    // 3. Global Mouse Move - Handles the visual rendering of the floating drag ghost
     window.addEventListener('mousemove', (e) => {
-        if (chartDragData && e.buttons === 1) { // Left mouse button held
-            if (e.cancelable) e.preventDefault(); // Safely stop native drag / text selection
+        if (chartDragData && e.buttons === 1) { // Left mouse button is currently held down
+            if (e.cancelable) e.preventDefault(); // Safely prevent native text selection or image dragging
 
+            // Determine if the mouse has moved far enough to constitute a deliberate drag
             const dist = Math.hypot(e.clientX - startX, e.clientY - startY);
             if (dist > 5) {
                 isDragging = true;
 
-                // Create the floating label if it doesn't exist
+                // Create the floating visual indicator if it hasn't been instantiated yet
                 if (!dragGhost) {
                     const tpl = document.getElementById('tpl-drag-ghost');
                     dragGhost = tpl.content.cloneNode(true).firstElementChild;
@@ -39,11 +47,11 @@ function initChart() {
                     document.body.appendChild(dragGhost);
                 }
 
-                // Follow the cursor
+                // Snap the ghost slightly offset from the user's cursor
                 dragGhost.style.left = (e.clientX + 15) + 'px';
                 dragGhost.style.top = (e.clientY + 15) + 'px';
 
-                // Check if hovering over the Queue Target container
+                // Check for intersection with the Queue container to provide hover feedback
                 const qc = document.getElementById('queue-container');
                 const rect = qc.getBoundingClientRect();
                 if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) {
@@ -55,24 +63,28 @@ function initChart() {
         } else {
             cleanupCustomDrag();
         }
-    }, { passive: false }); // Ensure we are allowed to preventDefault
+    }, { passive: false }); // Requires passive: false to allow e.preventDefault()
 
-    // 4. Global Mouse Up (Trigger Drop)
+    // 4. Global Mouse Up - Finalizes the drop action
     window.addEventListener('mouseup', (e) => {
         if (isDragging && chartDragData && dragGhost) {
             const qc = document.getElementById('queue-container');
             const rect = qc.getBoundingClientRect();
-            // If dropped directly into the queue box
+            
+            // Check if the drop location was successfully inside the boundaries of the queue
             if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) {
                 addToQueue(chartDragData.nodeId, chartDragData.name, chartDragData.value, chartDragData.path || chartDragData.name);
             }
         }
         cleanupCustomDrag();
-        // Delay resetting drag state slightly so the ECharts click event fires cleanly
+        // Delay resetting the drag state slightly to prevent the chart's native click event from immediately firing
         setTimeout(() => { isDragging = false; }, 50);
     });
 }
 
+/**
+ * Removes the custom drag ghost element from the DOM and resets drag state variables.
+ */
 function cleanupCustomDrag() {
     if (dragGhost) {
         dragGhost.remove();
@@ -83,9 +95,15 @@ function cleanupCustomDrag() {
     if (qc) qc.classList.remove('bg-gray-800', 'border-red-500/70');
 }
 
+/**
+ * Updates the ECharts sunburst visualization with new hierarchical data.
+ * 
+ * @param {Object} data - The node data retrieved from the backend API.
+ * @param {boolean} animate - Whether the chart transitions should animate (disabled for rapid updates).
+ */
 function renderChart(data, animate) {
     const isDark = document.documentElement.classList.contains('dark');
-    // Match the border exactly to the base.html background colors
+    // Ensure the chart borders match the primary background color for a seamless integration
     const borderColor = isDark ? '#030712' : '#f9fafb';
 
     const option = {
@@ -94,9 +112,9 @@ function renderChart(data, animate) {
         series: {
             type: 'sunburst',
             data: data.chart_data,
-            radius: ['35%', '90%'], // Increased inner radius for the Donut Hole text
+            radius: ['35%', '90%'], // Inner radius leaves space for the central donut hole text
             itemStyle: { borderRadius: 4, borderWidth: 2, borderColor: borderColor },
-            label: { show: false },
+            label: { show: false }, // Text labels are disabled to reduce visual clutter on dense directories
             animationDurationUpdate: animate ? 700 : 0
         },
         tooltip: {

@@ -1,20 +1,88 @@
+/**
+ * Global instance of the ECharts object for the sunburst chart.
+ * @type {echarts.ECharts|null}
+ */
 let myChart = null;
+
+/**
+ * Indicates whether a disk scan is currently in progress.
+ * @type {boolean}
+ */
 let isScanning = false;
+
+/**
+ * Interval ID for polling the backend scan status.
+ * @type {number|null}
+ */
 let pollInterval = null;
+
+/**
+ * Interval ID for polling the duplicate finder algorithm status.
+ * @type {number|null}
+ */
 let dupePollInterval = null;
 
+/**
+ * The unique identifier of the directory node currently being viewed.
+ * @type {string|null}
+ */
 let currentNodeId = null;
+
+/**
+ * The unique identifier of the parent directory node of the current view.
+ * @type {string|null}
+ */
 let parentNodeId = null;
+
+/**
+ * Map tracking files and folders queued for deletion.
+ * Keys are node IDs, values are objects containing { name, size, path }.
+ * @type {Map<string, Object>}
+ */
 let deleteQueue = new Map();
 
-// Custom variables for ECharts Drag & Drop integration
+// --- ECharts Drag & Drop Variables ---
+
+/**
+ * Temporarily stores the data of the chart segment currently being dragged.
+ * @type {Object|null}
+ */
 let chartDragData = null;
+
+/**
+ * DOM element representing the floating label during a drag operation.
+ * @type {HTMLElement|null}
+ */
 let dragGhost = null;
-let startX = 0, startY = 0;
+
+/**
+ * Starting X coordinate of the mouse drag.
+ * @type {number}
+ */
+let startX = 0;
+
+/**
+ * Starting Y coordinate of the mouse drag.
+ * @type {number}
+ */
+let startY = 0;
+
+/**
+ * Indicates whether a drag operation is actively occurring on the chart.
+ * @type {boolean}
+ */
 let isDragging = false;
 
-// Build the Premium "Dracula" palette dynamically from Tailwind Config
+/**
+ * Extracts the 'Dracula' theme colors dynamically from the loaded Tailwind configuration.
+ * @type {Object}
+ */
 const dColors = tailwind.config.theme.extend.colors.dracula;
+
+/**
+ * Array of predefined colors used to style the segments in the ECharts sunburst visualization.
+ * @type {string[]}
+ */
 const CHART_COLORS = [
     dColors.pink,
     dColors.purple,
@@ -26,6 +94,13 @@ const CHART_COLORS = [
     dColors.blue
 ];
 
+/**
+ * Wrapper for standard fetch operations to handle HTTP errors and JSON parsing.
+ * 
+ * @param {string} endpoint - The API endpoint to fetch.
+ * @param {Object} [options={}] - Additional fetch options (method, headers, body, etc.).
+ * @returns {Promise<Object|null>} A promise resolving to the JSON response, or null if it fails.
+ */
 async function fetchAPI(endpoint, options = {}) {
     try {
         const res = await fetch(endpoint, options);
@@ -37,6 +112,12 @@ async function fetchAPI(endpoint, options = {}) {
     }
 }
 
+/**
+ * Converts a raw byte count into a human-readable string (e.g., KB, MB, GB).
+ * 
+ * @param {number} bytes - The number of bytes to format.
+ * @returns {string} The formatted string with appropriate units.
+ */
 function formatBytes(bytes) {
     if (!+bytes) return '0 B';
     const k = 1000;
@@ -45,7 +126,13 @@ function formatBytes(bytes) {
     return `${parseFloat((bytes / Math.pow(k, i)).toFixed(2))} ${sizes[i]}`;
 }
 
-// ====== FEATURE 6: SYSTEM FOLDER WARNING ======
+/**
+ * Determines whether a given file path belongs to a protected operating system directory.
+ * This acts as a safety guard to prevent accidental deletion of critical system files.
+ * 
+ * @param {string} path - The absolute file path to check.
+ * @returns {boolean} True if the folder is considered a protected system directory, false otherwise.
+ */
 function isSystemFolder(path) {
     if (!path) return false;
     if (path === ":::SYSTEM_SPACE:::") return true; // Block our custom inaccessible space

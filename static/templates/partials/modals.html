@@ -1,3 +1,4 @@
+    <!-- Duplicate Finder Modal Overlay -->
     <div id="dupe-modal" class="fixed inset-0 bg-black/40 dark:bg-black/80 z-50 hidden flex justify-center items-center backdrop-blur-sm transition-colors duration-300">
         <div class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 w-11/12 max-w-5xl h-[85vh] rounded-xl shadow-2xl flex flex-col transition-colors duration-300">
             <div class="p-5 border-b border-gray-200 dark:border-gray-800 flex justify-between items-center bg-gray-50 dark:bg-gray-850 rounded-t-xl transition-colors duration-300">
@@ -15,6 +16,8 @@
             <div class="p-6 flex-1 overflow-y-auto" id="dupe-content"></div>
         </div>
     </div>
+
+    <!-- Application Settings Modal Overlay -->
     <div id="settings-modal" class="fixed inset-0 bg-black/40 dark:bg-black/80 z-50 hidden flex justify-center items-center backdrop-blur-sm transition-colors duration-300">
         <div class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 w-11/12 max-w-lg rounded-xl shadow-2xl flex flex-col transition-colors duration-300">
             <div class="p-5 border-b border-gray-200 dark:border-gray-800 flex justify-between items-center bg-gray-50 dark:bg-gray-850 rounded-t-xl transition-colors duration-300">
@@ -46,7 +49,7 @@
         </div>
     </div>
 
-    <!-- Update Status Overlay -->
+    <!-- Update Status Full-Screen Overlay (Blocks interaction during critical update steps) -->
     <div id="update-progress-overlay" class="fixed inset-0 bg-black/60 z-[60] hidden flex flex-col justify-center items-center backdrop-blur-md">
         <div class="bg-white dark:bg-gray-800 rounded-xl shadow-2xl p-8 max-w-md w-full mx-4 border border-gray-200 dark:border-gray-700">
             <h2 class="text-2xl font-bold text-gray-900 dark:text-white mb-6 text-center" id="update-overlay-title">Updating Application</h2>

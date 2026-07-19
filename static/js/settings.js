@@ -1,5 +1,8 @@
 // ====== SETTINGS AND UPDATES LOGIC ======
 
+/**
+ * Fetches the current application settings and displays the Settings configuration modal.
+ */
 async function openSettings() {
     const res = await fetchAPI('/api/settings');
     if (res) {
@@ -12,10 +15,18 @@ async function openSettings() {
     document.getElementById('settings-modal').classList.remove('hidden');
 }
 
+/**
+ * Closes the Settings configuration modal.
+ */
 function closeSettings() {
     document.getElementById('settings-modal').classList.add('hidden');
 }
 
+/**
+ * Persists the configured application settings back to the Python backend.
+ * Triggers a silent update check immediately after saving to see if new settings 
+ * discover an available update.
+ */
 async function saveSettings() {
     const path = document.getElementById('update-path-input').value;
     const res = await fetchAPI('/api/settings', {
@@ -23,12 +34,17 @@ async function saveSettings() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ update_path: path })
     });
+    
     if (res && res.success) {
         closeSettings();
-        checkUpdate(); // Check for updates after saving new path
+        checkUpdate(); // Check for updates after saving a new update directory path
     }
 }
 
+/**
+ * Checks the backend to see if a newer version of the application is available.
+ * Displays an update notification banner at the top of the UI if true.
+ */
 async function checkUpdate() {
     const res = await fetchAPI('/api/update/check');
     if (res && res.update_available) {
@@ -40,8 +56,15 @@ async function checkUpdate() {
     }
 }
 
+/**
+ * Initiates the auto-update process.
+ * Replaces the UI with an un-dismissible progress overlay to prevent interference,
+ * and polls the backend during the download, install, and restart phases.
+ */
 async function applyUpdate() {
     const overlay = document.getElementById('update-progress-overlay');
+    
+    // Helper function to dynamically swap status icons in the update modal
     const setIcon = (id, html, classes) => {
         const el = document.getElementById(id);
         if (el) {
@@ -49,6 +72,8 @@ async function applyUpdate() {
             el.className = `flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center ${classes}`;
         }
     };
+    
+    // Standardized icon markup
     const spinnerHtml = '<i class="fas fa-spinner fa-spin text-sm"></i>';
     const checkHtml = '<i class="fas fa-check text-sm"></i>';
     const activeClass = 'bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400';
@@ -58,6 +83,7 @@ async function applyUpdate() {
     if (overlay) {
         overlay.classList.remove('hidden');
         
+        // Reset the UI progress steps
         document.getElementById('update-step-downloading').classList.remove('opacity-50');
         document.getElementById('update-step-installing').classList.add('opacity-50');
         document.getElementById('update-step-restarting').classList.add('opacity-50');
@@ -68,6 +94,7 @@ async function applyUpdate() {
         document.getElementById('update-error-container').classList.add('hidden');
     }
     
+    // Trigger the update execution
     await fetchAPI('/api/update/apply', { method: 'POST' });
     
     let retryCount = 0;
@@ -79,6 +106,7 @@ async function applyUpdate() {
             const msgEl = document.getElementById('update-status-message');
             if (msgEl) msgEl.innerText = res.message;
             
+            // Handle fatal update errors
             if (res.state === 'error') {
                 clearInterval(pollIntervalLocal);
                 document.getElementById('update-error-container').classList.remove('hidden');
@@ -87,14 +115,19 @@ async function applyUpdate() {
                 return;
             }
             
+            // Step 1: Downloading
             if (res.state === 'downloading') {
                 document.getElementById('update-step-downloading').classList.remove('opacity-50');
                 setIcon('icon-downloading', spinnerHtml, activeClass);
+                
+            // Step 2: Installing
             } else if (res.state === 'installing') {
                 document.getElementById('update-step-downloading').classList.remove('opacity-50');
                 document.getElementById('update-step-installing').classList.remove('opacity-50');
                 setIcon('icon-downloading', checkHtml, doneClass);
                 setIcon('icon-installing', spinnerHtml, activeClass);
+                
+            // Step 3: Restarting Core Application
             } else if (res.state === 'restarting') {
                 document.getElementById('update-step-downloading').classList.remove('opacity-50');
                 document.getElementById('update-step-installing').classList.remove('opacity-50');
@@ -105,13 +138,14 @@ async function applyUpdate() {
                 
                 clearInterval(pollIntervalLocal);
                 
-                // Wait for the restart
+                // Wait briefly for the backend process to terminate and restart, then force a hard reload
                 setTimeout(() => {
                     window.location.reload();
                 }, 4000);
             }
         } catch (e) {
-            // Server might be down during restart, retry reloading
+            // The server might temporarily drop requests while it is aggressively restarting itself.
+            // We implement a basic retry mechanism before assuming the application has died.
             retryCount++;
             if (retryCount > 3) {
                 window.location.reload();
@@ -120,9 +154,17 @@ async function applyUpdate() {
     }, 1000);
 }
 
+// ==========================================
+// APPLICATION INITIALIZATION (BOOTSTRAP)
+// ==========================================
+
+/**
+ * Primary initialization hook. Fires once the DOM is fully constructed.
+ * Bootstraps the UI, initializes external libraries, and queries initial state.
+ */
 document.addEventListener('DOMContentLoaded', () => {
 
-    // Check local storage for theme preference
+    // 1. Resolve and apply the user's Theme Preference (Dark/Light)
     if (localStorage.theme === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
         document.documentElement.classList.add('dark');
     } else {
@@ -130,43 +172,45 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     updateThemeIcon(document.documentElement.classList.contains('dark'));
 
+    // 2. Initialize Core Components
     initChart();
     initDragAndDrop();
+    loadDrives(); // Fetch initial dashboard statistics
 
-    loadDrives();
-
-    // 2. Chameleon Header Logic (Morphs UI for macOS users)
+    // 3. Platform-Specific UI Morphing (macOS Chameleon Headers)
     const isMac = navigator.userAgent.toLowerCase().includes('mac');
     const header = document.getElementById('app-header');
     const controls = document.getElementById('window-controls');
     const title = document.getElementById('header-title');
 
+    // If running on macOS, we restructure the custom window controls to emulate 
+    // native macOS "Traffic Lights" positioned on the left side of the title bar.
     if (isMac && header && controls && title) {
-        // Move controls to the far left side of the header
+        
+        // Relocate controls to the far left of the header
         header.insertBefore(controls, title);
 
-        // Adjust styling so the border separates controls from the title correctly
+        // Adjust border styling to separate controls from the title correctly
         controls.classList.remove('ml-4', 'pl-4', 'border-l');
         controls.classList.add('mr-4', 'pr-4', 'border-r');
 
-        // Grab the individual buttons
+        // Extract individual window action buttons
         const btnMin = document.getElementById('btn-win-min');
         const btnMax = document.getElementById('btn-win-max');
         const btnClose = document.getElementById('btn-win-close');
 
-        // Reorder them to Mac standard: Close -> Minimize -> Maximize
+        // Reorder buttons to match standard macOS convention: Close -> Minimize -> Maximize
         controls.appendChild(btnClose);
         controls.appendChild(btnMin);
         controls.appendChild(btnMax);
 
-        // Restyle them into Mac "Traffic Lights"
+        // Apply native macOS color palette and styling to the buttons
         const macBtnBaseClass = "w-3 h-3 rounded-full flex items-center justify-center text-transparent hover:text-black/60 transition-colors shadow-inner";
-
         btnClose.className = `${macBtnBaseClass} bg-[#ff5f56] hover:bg-[#ff5f56]`;
         btnMin.className   = `${macBtnBaseClass} bg-[#ffbd2e] hover:bg-[#ffbd2e]`;
         btnMax.className   = `${macBtnBaseClass} bg-[#27c93f] hover:bg-[#27c93f]`;
 
-        // Update SVGs to be tiny inner-icons for the traffic lights
+        // Inject subtle, hover-only SVGs to mimic native macOS traffic light iconography
         btnClose.innerHTML = `<svg class="w-2 h-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M6 18L18 6M6 6l12 12"></path></svg>`;
         btnMin.innerHTML   = `<svg class="w-2 h-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="4" d="M20 12H4"></path></svg>`;
         btnMax.innerHTML   = `<svg class="w-2 h-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M12 4v16m8-8H4"></path></svg>`;

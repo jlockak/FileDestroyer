@@ -1,11 +1,18 @@
-// ====== DUPLICATE FINDER LOGIC ======
+/**
+ * Triggers the duplicate file detection algorithm.
+ * Opens the duplicate finder modal and begins heavily polling the backend for cryptographic hashing progress.
+ */
 async function openDupeModal() {
     document.getElementById('dupe-modal').classList.remove('hidden');
     const content = document.getElementById('dupe-content');
+    
+    // Set initial loading state
     content.innerHTML = '<div class="text-center mt-20 text-gray-400 text-lg">Initializing Algorithm...</div>';
 
+    // Kick off the background thread on the server
     await fetchAPI('/api/dupes/start', { method: 'POST' });
 
+    // Poll the backend rapidly to provide smooth UI feedback on the hashing progress
     if (dupePollInterval) clearInterval(dupePollInterval);
     dupePollInterval = setInterval(async () => {
         const status = await fetchAPI('/api/dupes/status');
@@ -13,6 +20,8 @@ async function openDupeModal() {
 
         if (status.is_running) {
             let pct = status.total > 0 ? Math.round((status.progress / status.total) * 100) : 0;
+            
+            // Render a smooth CSS-driven loading bar
             content.innerHTML = `
                         <div class="flex flex-col items-center justify-center h-full space-y-6 mt-10">
                             <div class="w-16 h-16 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
@@ -24,21 +33,31 @@ async function openDupeModal() {
                         </div>
                     `;
         } else {
+            // Algorithm has finished
             clearInterval(dupePollInterval);
             renderDupeResults(status.results);
         }
     }, 1000);
 }
 
+/**
+ * Closes the duplicate finder modal and gracefully halts any active polling intervals.
+ */
 function closeDupeModal() {
     document.getElementById('dupe-modal').classList.add('hidden');
     if (dupePollInterval) clearInterval(dupePollInterval);
 }
 
+/**
+ * Parses the raw cryptographic matches from the backend and renders them into an interactive grouped list.
+ * 
+ * @param {Array<Object>} results - A list of duplicate groups, where each group contains an array of identical files.
+ */
 function renderDupeResults(results) {
     const container = document.getElementById('dupe-content');
     container.innerHTML = '';
 
+    // Handle the empty state elegantly
     if (results.length === 0) {
         container.innerHTML = `
                     <div class="flex flex-col items-center justify-center h-full text-gray-500 mt-20">
@@ -49,29 +68,35 @@ function renderDupeResults(results) {
         return;
     }
 
+    // Calculate total potential disk space savings by summing all (N-1) files per group
     let totalWasted = 0;
     results.forEach(group => {
         totalWasted += group.size * (group.files.length - 1);
     });
 
+    // Render the global statistics header
     const tplStats = document.getElementById('tpl-dupe-stats-header');
     const statsHeader = tplStats.content.cloneNode(true).firstElementChild;
     statsHeader.querySelector('.stats-title').textContent = `Found ${results.length} Identical Groups`;
     statsHeader.querySelector('.stats-savings').textContent = formatBytes(totalWasted);
     container.appendChild(statsHeader);
 
-    // Master Queue All action
+    // Master Queue All action - Targets every extraneous file across all groups
     statsHeader.querySelector('#master-queue-all-btn').onclick = () => {
         results.forEach(g => {
+            // Skip index 0 to ensure one copy is always preserved
             for (let i = 1; i < g.files.length; i++) {
                 addToQueue(g.files[i].id, g.files[i].name, g.files[i].size, g.files[i].path);
             }
         });
+        
+        // Retain scroll position while forcibly re-rendering to update UI states
         const st = container.scrollTop;
         renderDupeResults(results);
         container.scrollTop = st;
     };
 
+    // Render individual duplicate clusters
     results.forEach((group, index) => {
         const tplGroup = document.getElementById('tpl-dupe-group');
         const groupEl = tplGroup.content.cloneNode(true).firstElementChild;
@@ -80,12 +105,12 @@ function renderDupeResults(results) {
 
         const header = groupEl.querySelector('.bg-gray-800\\/80');
 
+        // Queue All Action for this specific cluster
         header.querySelector('.queue-all-btn').onclick = () => {
             for (let i = 1; i < group.files.length; i++) {
                 const file = group.files[i];
                 addToQueue(file.id, file.name, file.size, file.path);
             }
-            // Removed closeDupeModal();
             const st = container.scrollTop;
             renderDupeResults(results);
             container.scrollTop = st;
@@ -93,12 +118,15 @@ function renderDupeResults(results) {
 
         const list = groupEl.querySelector('.group-list');
 
+        // Render individual file rows within the cluster
         group.files.forEach((file, fileIndex) => {
             const isKept = (fileIndex === 0);
             const isQueued = deleteQueue.has(file.id);
 
             const tplRow = document.getElementById('tpl-dupe-file-row');
             const row = tplRow.content.cloneNode(true).firstElementChild;
+            
+            // Apply visual indicators based on the current state of the file
             row.className += ` ${isQueued ? 'bg-gray-800/40 opacity-50' : (isKept ? 'bg-green-900/10' : 'hover:bg-gray-800')}`;
 
             let actionsHtml = '';
@@ -119,20 +147,21 @@ function renderDupeResults(results) {
             const pathText = row.querySelector('.path-text');
             const rowIcon = row.querySelector('.row-icon');
             
+            // Adjust typography and icon colors
             if (isKept) {
                 rowIcon.classList.add('text-green-500');
                 pathText.classList.add('text-green-300');
             } else {
                 rowIcon.classList.add('text-gray-500');
                 pathText.classList.add('text-gray-300');
-                if (isQueued) pathText.classList.add('line-through');
+                if (isQueued) pathText.classList.add('line-through'); // Strike out queued files
             }
             
             row.querySelector('.row-actions').innerHTML = actionsHtml;
-
             row.querySelector('.path-text').textContent = file.path;
             row.querySelector('.path-text').title = file.path;
             
+            // Bind toggle logic for adding/removing individual items from the queue
             const qBtn = row.querySelector('.queue-single-btn');
             if (qBtn) {
                 qBtn.onclick = () => {
@@ -147,19 +176,22 @@ function renderDupeResults(results) {
                 };
             }
             
+            // Allow users to swap which file is preserved (the master file at index 0)
             const kBtn = row.querySelector('.keep-this-btn');
             if (kBtn) {
                 kBtn.onclick = () => {
-                    // Swap this file to index 0
+                    // Swap this file to index 0 (The designated 'Kept' slot)
                     const currentKeep = group.files[0];
                     group.files[0] = file;
                     group.files[fileIndex] = currentKeep;
                     
+                    // If the newly designated keep file was queued, unqueue it
                     if (deleteQueue.has(file.id)) {
                         removeFromQueue(file.id);
                     }
                     
-                    // If any file in this group was queued, assume the user wants the old keep file queued
+                    // If any file in this group was previously queued, assume the user wants 
+                    // the newly demoted file to be queued in its place
                     let groupHasQueued = false;
                     for (let f of group.files) {
                         if (deleteQueue.has(f.id)) groupHasQueued = true;

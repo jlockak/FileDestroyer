@@ -17,7 +17,7 @@ import threading
 import time
 import socket
 import webbrowser
-from http.server import HTTPServer
+from werkzeug.serving import make_server
 from src import web_app_api_handler, helpers, window_api
 
 # -------------------------------------------------------------------------
@@ -83,8 +83,8 @@ def main():
 
     port = find_free_port()
 
-    # Initialize the custom request handler for our REST API and static files
-    server = HTTPServer(('localhost', port), web_app_api_handler.WebAppAPIHandler)
+    # Initialize the Flask app via Werkzeug's make_server
+    server = make_server('localhost', port, web_app_api_handler.app)
 
     # Run the server in a background daemon thread.
     # A daemon thread will automatically be killed when the main thread exits.

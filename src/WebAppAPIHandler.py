@@ -4,6 +4,8 @@ import shutil
 import sys
 import subprocess
 import string
+import time
+import threading
 from urllib.parse import urlparse, parse_qs
 from http.server import BaseHTTPRequestHandler
 from src import DiskScanner, DuplicateFinder
@@ -17,9 +19,13 @@ try:
 except ImportError:
     SEND2TRASH_AVAILABLE = False
 
-CONFIG_FILE = "disk_analyzer_config.json"
+appdata = os.environ.get('APPDATA', os.path.expanduser('~'))
+config_dir = os.path.join(appdata, 'FileDestroyer')
+os.makedirs(config_dir, exist_ok=True)
+CONFIG_FILE = os.path.join(config_dir, "disk_analyzer_config.json")
 scanner = DiskScanner.DiskScanner()
 dupe_finder = DuplicateFinder.DuplicateFinder(scanner)
+update_status = {"state": "idle", "message": ""}
 
 class WebAppAPIHandler(BaseHTTPRequestHandler):
 
@@ -220,7 +226,7 @@ class WebAppAPIHandler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header('Content-type', 'application/json')
             self.end_headers()
-            data = {"update_path": ""}
+            data = {"update_path": "", "version": version.VERSION}
             if os.path.exists(CONFIG_FILE):
                 try:
                     with open(CONFIG_FILE, 'r') as f:
@@ -252,6 +258,13 @@ class WebAppAPIHandler(BaseHTTPRequestHandler):
             except Exception as e:
                 print(f"Error checking update: {e}")
             self.wfile.write(json.dumps(result).encode('utf-8'))
+            return
+
+        elif parsed_url.path == '/api/update/status':
+            self.send_response(200)
+            self.send_header('Content-type', 'application/json')
+            self.end_headers()
+            self.wfile.write(json.dumps(update_status).encode('utf-8'))
             return
 
         self.send_response(404)
@@ -397,7 +410,6 @@ class WebAppAPIHandler(BaseHTTPRequestHandler):
                 path = data.get('path')
 
                 if path and os.path.exists(path):
-                    import subprocess
                     try:
                         if sys.platform == 'win32':
                             # Windows: Opens Explorer and selects the specific file
@@ -443,69 +455,170 @@ class WebAppAPIHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(json.dumps({"success": True}).encode('utf-8'))
             
-            # Read config to get network path
-            config = {}
-            if os.path.exists(CONFIG_FILE):
-                try:
-                    with open(CONFIG_FILE, 'r') as f:
-                        config = json.load(f)
-                except: pass
-            
-            upath = config.get("update_path", "")
-            if not upath or not os.path.exists(upath):
-                return
+            def perform_update():
+                global update_status
+                update_status["state"] = "downloading"
+                update_status["message"] = "Downloading the update..."
                 
-            info_file = os.path.join(upath, "update_info.json")
-            if not os.path.exists(info_file):
-                return
+                # Read config to get network path
+                config = {}
+                if os.path.exists(CONFIG_FILE):
+                    try:
+                        with open(CONFIG_FILE, 'r') as f:
+                            config = json.load(f)
+                    except: pass
                 
-            with open(info_file, 'r') as u_f:
-                u_info = json.load(u_f)
-                
-            update_type = u_info.get("update_type", "installer")
-            file_name = u_info.get("file")
-            if not file_name:
-                return
-                
-            source_file = os.path.join(upath, file_name)
-            if not os.path.exists(source_file):
-                return
-                
-            import tempfile
-            temp_dir = tempfile.gettempdir()
-            dest_file = os.path.join(temp_dir, file_name)
-            
-            try:
-                if update_type == "installer":
-                    shutil.copy2(source_file, dest_file)
-                    subprocess.Popen([dest_file, '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'])
-                    os._exit(0)
+                upath = config.get("update_path", "")
+                if not upath or not os.path.exists(upath):
+                    update_status["state"] = "error"
+                    update_status["message"] = "Invalid update path."
+                    return
                     
-                elif update_type == "executable":
-                    # Rename current executable to _old.exe
-                    current_exe = sys.executable
-                    if getattr(sys, 'frozen', False):
-                        old_exe = current_exe.replace(".exe", "_old.exe")
-                        os.rename(current_exe, old_exe)
-                        shutil.copy2(source_file, current_exe)
-                        subprocess.Popen([current_exe])
+                info_file = os.path.join(upath, "update_info.json")
+                if not os.path.exists(info_file):
+                    update_status["state"] = "error"
+                    update_status["message"] = "update_info.json not found."
+                    return
+                    
+                with open(info_file, 'r') as u_f:
+                    u_info = json.load(u_f)
+                    
+                update_type = u_info.get("update_type", "installer")
+                file_name = u_info.get("file")
+                if not file_name:
+                    update_status["state"] = "error"
+                    update_status["message"] = "No file specified in update_info.json."
+                    return
+                    
+                source_file = os.path.join(upath, file_name)
+                if not os.path.exists(source_file):
+                    update_status["state"] = "error"
+                    update_status["message"] = "Update file not found on network share."
+                    return
+                    
+                import tempfile
+                temp_dir = tempfile.gettempdir()
+                dest_file = os.path.join(temp_dir, file_name)
+                
+                def download_with_progress(src, dst):
+                    total_size = os.path.getsize(src)
+                    copied = 0
+                    with open(src, 'rb') as f_in, open(dst, 'wb') as f_out:
+                        while True:
+                            chunk = f_in.read(1024 * 1024)
+                            if not chunk:
+                                break
+                            f_out.write(chunk)
+                            copied += len(chunk)
+                            if total_size > 0:
+                                percent = int((copied / total_size) * 100)
+                                update_status["message"] = f"Downloading the update... {percent}%"
+                    shutil.copystat(src, dst)
+                
+                try:
+                    if update_type == "installer":
+                        download_with_progress(source_file, dest_file)
+                        update_status["state"] = "installing"
+                        update_status["message"] = "Installing the update..."
+                        time.sleep(1) # Give UI a moment to update
+                        
+                        update_status["state"] = "restarting"
+                        update_status["message"] = "Restarting the application..."
+                        time.sleep(3) # Give UI plenty of time to hit the final step
+                        
+                        current_exe = sys.executable
+                        exe_basename = os.path.basename(current_exe)
+                        if getattr(sys, 'frozen', False):
+                            launch_cmd = f'explorer.exe "{current_exe}"'
+                        else:
+                            main_script = os.path.abspath(sys.argv[0])
+                            launch_cmd = f'start "" "{current_exe}" "{main_script}"'
+                            
+                        bat_path = os.path.join(temp_dir, "update_installer.bat")
+                        bat_content = f"""@echo off
+timeout /t 2 /nobreak > NUL
+taskkill /IM "{exe_basename}" /F > NUL 2>&1
+start /wait "" "{dest_file}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+{launch_cmd}
+del "%~f0"
+"""
+                        with open(bat_path, "w") as b_f:
+                            b_f.write(bat_content)
+                            
+                        # Run the batch file completely detached
+                        DETACHED_PROCESS = 0x00000008
+                        subprocess.Popen(['cmd.exe', '/c', bat_path], creationflags=DETACHED_PROCESS)
                         os._exit(0)
                         
-                elif update_type == "folder":
-                    import zipfile
-                    # Extract zip to temp dir
-                    extract_dir = os.path.join(temp_dir, "filedestroyer_update_" + str(int(time.time())))
-                    os.makedirs(extract_dir, exist_ok=True)
-                    
-                    # Assume source_file is a zip
-                    with zipfile.ZipFile(source_file, 'r') as zip_ref:
-                        zip_ref.extractall(extract_dir)
+                    elif update_type == "executable":
+                        download_with_progress(source_file, dest_file) # copy to temp first as "downloading" phase
                         
-                    current_dir = os.getcwd()
-                    
-                    # Create a batch script to do the copy and restart
-                    bat_path = os.path.join(temp_dir, "update_filedestroyer.bat")
-                    bat_content = f"""@echo off
+                        update_status["state"] = "installing"
+                        update_status["message"] = "Installing the update..."
+                        time.sleep(1)
+                        
+                        # Rename current executable to _old.exe
+                        current_exe = sys.executable
+                        if getattr(sys, 'frozen', False):
+                            old_exe = current_exe.replace(".exe", "_old.exe")
+                            if os.path.exists(old_exe):
+                                try: os.remove(old_exe)
+                                except: pass
+                                
+                            os.rename(current_exe, old_exe)
+                            shutil.copy2(dest_file, current_exe)
+                            
+                            update_status["state"] = "restarting"
+                            update_status["message"] = "Restarting the application..."
+                            time.sleep(3) # Give UI plenty of time to hit the final step
+                            
+                            bat_path = os.path.join(temp_dir, "update_executable.bat")
+                            exe_basename = os.path.basename(current_exe)
+                            old_basename = os.path.basename(old_exe)
+                            bat_content = f"""@echo off
+timeout /t 2 /nobreak > NUL
+taskkill /IM "{exe_basename}" /F > NUL 2>&1
+taskkill /IM "{old_basename}" /F > NUL 2>&1
+del "{old_exe}" > NUL 2>&1
+explorer.exe "{current_exe}"
+del "%~f0"
+"""
+                            with open(bat_path, "w") as b_f:
+                                b_f.write(bat_content)
+                                
+                            DETACHED_PROCESS = 0x00000008
+                            subprocess.Popen(['cmd.exe', '/c', bat_path], creationflags=DETACHED_PROCESS)
+                            os._exit(0)
+                        else:
+                            update_status["state"] = "error"
+                            update_status["message"] = "Not running as frozen executable."
+                            return
+                            
+                    elif update_type == "folder":
+                        import zipfile
+                        download_with_progress(source_file, dest_file) # copy to temp as "downloading" phase
+                        
+                        update_status["state"] = "installing"
+                        update_status["message"] = "Installing the update..."
+                        time.sleep(1)
+                        
+                        # Extract zip to temp dir
+                        extract_dir = os.path.join(temp_dir, "filedestroyer_update_" + str(int(time.time())))
+                        os.makedirs(extract_dir, exist_ok=True)
+                        
+                        # Assume dest_file is a zip
+                        with zipfile.ZipFile(dest_file, 'r') as zip_ref:
+                            zip_ref.extractall(extract_dir)
+                            
+                        update_status["state"] = "restarting"
+                        update_status["message"] = "Restarting the application..."
+                        time.sleep(3) # Give UI plenty of time to hit the final step
+                        
+                        current_dir = os.getcwd()
+                        
+                        # Create a batch script to do the copy and restart
+                        bat_path = os.path.join(temp_dir, "update_filedestroyer.bat")
+                        bat_content = f"""@echo off
 timeout /t 2 /nobreak > nul
 xcopy /s /y /e "{extract_dir}\\*" "{current_dir}\\"
 cd /d "{current_dir}"
@@ -516,15 +629,25 @@ if exist run.bat (
 )
 del "%~f0"
 """
-                    with open(bat_path, 'w') as f:
-                        f.write(bat_content)
-                        
-                    # Detached process creation flag for Windows (0x00000008)
-                    DETACHED_PROCESS = 0x00000008
-                    subprocess.Popen(['cmd.exe', '/c', bat_path], creationflags=DETACHED_PROCESS)
-                    os._exit(0)
-            except Exception as e:
-                print(f"Update error: {e}")
+                        with open(bat_path, 'w') as f:
+                            f.write(bat_content)
+                            
+                        # Detached process creation flag for Windows (0x00000008)
+                        DETACHED_PROCESS = 0x00000008
+                        subprocess.Popen(['cmd.exe', '/c', bat_path], creationflags=DETACHED_PROCESS)
+                        os._exit(0)
+                except Exception as e:
+                    print(f"Update error: {e}")
+                    update_status["state"] = "error"
+                    update_status["message"] = f"Error: {e}"
+            
+            # Reset status
+            global update_status
+            update_status = {"state": "starting", "message": "Starting update process..."}
+            
+            # Run the update in a background thread so we don't freeze the server or block the HTTP response
+            t = threading.Thread(target=perform_update, daemon=True)
+            t.start()
             return
     def log_message(self, format, *args):
         pass

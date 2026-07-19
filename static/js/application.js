@@ -842,6 +842,10 @@ async function openSettings() {
     const res = await fetchAPI('/api/settings');
     if (res) {
         document.getElementById('update-path-input').value = res.update_path || "";
+        const versionEl = document.getElementById('settings-app-version');
+        if (versionEl && res.version) {
+            versionEl.innerText = `v${res.version}`;
+        }
     }
     document.getElementById('settings-modal').classList.remove('hidden');
 }
@@ -876,8 +880,80 @@ async function checkUpdate() {
 
 async function applyUpdate() {
     const overlay = document.getElementById('update-progress-overlay');
+    const setIcon = (id, html, classes) => {
+        const el = document.getElementById(id);
+        if (el) {
+            el.innerHTML = html;
+            el.className = `flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center ${classes}`;
+        }
+    };
+    const spinnerHtml = '<i class="fas fa-spinner fa-spin text-sm"></i>';
+    const checkHtml = '<i class="fas fa-check text-sm"></i>';
+    const activeClass = 'bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400';
+    const doneClass = 'bg-green-100 text-green-600 dark:bg-green-900/30 dark:text-green-400';
+    const defaultClass = 'bg-gray-200 dark:bg-gray-700 text-gray-500';
+
     if (overlay) {
         overlay.classList.remove('hidden');
+        
+        document.getElementById('update-step-downloading').classList.remove('opacity-50');
+        document.getElementById('update-step-installing').classList.add('opacity-50');
+        document.getElementById('update-step-restarting').classList.add('opacity-50');
+        
+        setIcon('icon-downloading', spinnerHtml, activeClass);
+        setIcon('icon-installing', '<i class="fas fa-box-open text-sm"></i>', defaultClass);
+        setIcon('icon-restarting', '<i class="fas fa-sync-alt text-sm"></i>', defaultClass);
+        document.getElementById('update-error-container').classList.add('hidden');
     }
+    
     await fetchAPI('/api/update/apply', { method: 'POST' });
+    
+    let retryCount = 0;
+    const pollInterval = setInterval(async () => {
+        try {
+            const res = await fetchAPI('/api/update/status');
+            if (!res) return;
+            
+            const msgEl = document.getElementById('update-status-message');
+            if (msgEl) msgEl.innerText = res.message;
+            
+            if (res.state === 'error') {
+                clearInterval(pollInterval);
+                document.getElementById('update-error-container').classList.remove('hidden');
+                document.getElementById('update-error-message').innerText = res.message;
+                setIcon('icon-downloading', '<i class="fas fa-times text-sm"></i>', 'bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400');
+                return;
+            }
+            
+            if (res.state === 'downloading') {
+                document.getElementById('update-step-downloading').classList.remove('opacity-50');
+                setIcon('icon-downloading', spinnerHtml, activeClass);
+            } else if (res.state === 'installing') {
+                document.getElementById('update-step-downloading').classList.remove('opacity-50');
+                document.getElementById('update-step-installing').classList.remove('opacity-50');
+                setIcon('icon-downloading', checkHtml, doneClass);
+                setIcon('icon-installing', spinnerHtml, activeClass);
+            } else if (res.state === 'restarting') {
+                document.getElementById('update-step-downloading').classList.remove('opacity-50');
+                document.getElementById('update-step-installing').classList.remove('opacity-50');
+                document.getElementById('update-step-restarting').classList.remove('opacity-50');
+                setIcon('icon-downloading', checkHtml, doneClass);
+                setIcon('icon-installing', checkHtml, doneClass);
+                setIcon('icon-restarting', spinnerHtml, activeClass);
+                
+                clearInterval(pollInterval);
+                
+                // Wait for the restart
+                setTimeout(() => {
+                    window.location.reload();
+                }, 4000);
+            }
+        } catch (e) {
+            // Server might be down during restart, retry reloading
+            retryCount++;
+            if (retryCount > 3) {
+                window.location.reload();
+            }
+        }
+    }, 1000);
 }

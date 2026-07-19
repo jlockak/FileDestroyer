@@ -19,6 +19,10 @@ import socket
 import webbrowser
 from werkzeug.serving import make_server
 from src import web_app_api_handler, helpers, window_api
+import logging
+from src import logger_config
+
+logger = logging.getLogger(__name__)
 
 # -------------------------------------------------------------------------
 # Orphaned Executable Cleanup
@@ -38,7 +42,7 @@ try:
             # The old executable might still be running/locked briefly, so we silently ignore failures.
             pass
 except (socket.error, OSError) as e:
-    print(f"[BACKEND] Cleanup error: {e}")
+    logger.error("Cleanup error: %s", e)
 
 # -------------------------------------------------------------------------
 # PyWebView Initialization
@@ -50,6 +54,7 @@ try:
     PYWEBVIEW_AVAILABLE = True
 except ImportError:
     PYWEBVIEW_AVAILABLE = False
+    logger.warning("'pywebview' library is not installed.")
 
 
 def find_free_port() -> int:
@@ -79,7 +84,7 @@ def main():
     3. Launches the PyWebView native window (or falls back to a web browser).
     4. Handles graceful shutdown of the HTTP server when the UI window is closed.
     """
-    print("\n--- File Destroyer (Airgapped / Offline Edition) ---")
+    logger.info("--- File Destroyer (Airgapped / Offline Edition) ---")
 
     port = find_free_port()
 
@@ -90,11 +95,11 @@ def main():
     # A daemon thread will automatically be killed when the main thread exits.
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
-    print(f"Backend Server running securely on http://localhost:{port}")
     app_url = f"http://localhost:{port}"
+    logger.info("Backend Server running securely on %s", app_url)
 
     if PYWEBVIEW_AVAILABLE:
-        print("[BACKEND] Launching native window via PyWebView...")
+        logger.info("Launching native window via PyWebView...")
 
         # Locate the application icon for the OS taskbar and window title
         icon_path = helpers.get_asset_path(os.path.join('static', 'images', 'icon.ico'))
@@ -122,10 +127,10 @@ def main():
             webview.start()
     else:
         # Fallback mechanism if pywebview is missing
-        print("[BACKEND] 'pywebview' not found. Falling back to default web browser.")
-        print("Tip: Run 'pip install pywebview' for a native app experience.")
+        logger.info("'pywebview' not found. Falling back to default web browser.")
+        logger.info("Tip: Run 'pip install pywebview' for a native app experience.")
         webbrowser.open(app_url)
-        print("[BACKEND] Web Engine running. Close terminal or press Ctrl+C to exit.")
+        logger.info("Web Engine running. Close terminal or press Ctrl+C to exit.")
 
         # Keep the main thread alive so the background daemon thread continues to serve requests
         try:
@@ -136,7 +141,7 @@ def main():
             pass
 
     # This code executes after the webview window is closed (or Ctrl+C is caught)
-    print("\n[BACKEND] Shutting down server gracefully...")
+    logger.info("Shutting down server gracefully...")
     server.shutdown()
     server.server_close()
 

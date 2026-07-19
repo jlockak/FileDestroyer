@@ -11,8 +11,11 @@ import os
 import threading
 import sys
 import shutil
+import logging
 
-from src import tree_node
+logger = logging.getLogger(__name__)
+
+from src import tree_node, os_utils
 
 
 class DiskScanner:
@@ -168,8 +171,10 @@ class DiskScanner:
 
                     # Propagate the unaccounted size up the tree to balance the drive's total usage
                     hidden_node.add_size(unaccounted)
+        except PermissionError:
+            logger.warning("Permission denied accessing: %s", start_path)
         except OSError as e:
-            print(f"Error calculating inaccessible space: {e}")
+            logger.error("Error calculating inaccessible space for %s: %s", start_path, e)
 
     def _scan_worker(self, start_path: str):
         """
@@ -186,7 +191,7 @@ class DiskScanner:
         # To prevent infinite loops on Unix-like systems, we track seen inodes
         seen_inodes = set()
         root_dev = None
-        is_windows = sys.platform == "win32"
+        is_windows = os_utils.is_windows()
 
         # Attempt to get the device ID of the root path to prevent crossing mount points (Unix)
         try:

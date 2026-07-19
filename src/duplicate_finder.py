@@ -7,6 +7,9 @@ based on file size and partial (fast) hashing before falling back to full crypto
 """
 
 import threading
+import logging
+
+logger = logging.getLogger(__name__)
 import hashlib
 import concurrent.futures
 import os
@@ -146,7 +149,7 @@ class DuplicateFinder:  # pylint: disable=too-few-public-methods
             self.results.sort(key=lambda x: x["size"], reverse=True)
 
         except Exception as e: # pylint: disable=broad-exception-caught
-            print(f"[BACKEND: DUPES] Error: {e}")
+            logger.error("[BACKEND: DUPES] Error: %s", e)
         finally:
             self.is_running = False
 

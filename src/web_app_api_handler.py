@@ -17,10 +17,13 @@ import time
 import threading
 import tempfile
 import zipfile
+import logging
+
+logger = logging.getLogger(__name__)
 
 from flask import Flask, request, jsonify, render_template
 
-from src import disk_scanner, duplicate_finder
+from src import disk_scanner, duplicate_finder, update_manager, os_utils
 from src import helpers
 from src import version
 
@@ -37,14 +40,7 @@ os.makedirs(CONFIG_DIR, exist_ok=True)
 CONFIG_FILE = os.path.join(CONFIG_DIR, "disk_analyzer_config.json")
 SCANNER = disk_scanner.DiskScanner()
 DUPE_FINDER = duplicate_finder.DuplicateFinder(SCANNER)
-
-
-class UpdateState:  # pylint: disable=too-few-public-methods
-    """Holds state for the auto-updater."""
-
-    state = "idle"
-    message = ""
-
+UPDATE_MANAGER = update_manager.UpdateManager(CONFIG_FILE)
 
 template_dir = helpers.get_asset_path(os.path.join("static", "templates"))
 static_dir = helpers.get_asset_path("static")
@@ -57,88 +53,6 @@ app = Flask(__name__, template_folder=template_dir, static_folder=static_dir, st
 def handle_index():
     """Serves the main application HTML (layout.html)."""
     return render_template("layout.html")
-
-
-def _get_win_drives():
-    """Gets Windows drives."""
-    drives = []
-    for letter in string.ascii_uppercase:
-        path = f"{letter}:\\"
-        if os.path.exists(path):
-            try:
-                usage = shutil.disk_usage(path)
-                if usage.total > 0:
-                    drives.append(
-                        {
-                            "name": f"Local Disk ({letter}:)",
-                            "path": path,
-                            "total": usage.total,
-                            "used": usage.used,
-                            "free": usage.free,
-                            "is_favorite": False,
-                        }
-                    )
-            except OSError:
-                pass
-    return drives
-
-
-def _get_mac_drives():
-    """Gets macOS drives."""
-    drives = []
-    try:
-        usage = shutil.disk_usage("/")
-        drives.append(
-            {
-                "name": "Macintosh HD",
-                "path": "/",
-                "total": usage.total,
-                "used": usage.used,
-                "free": usage.free,
-                "is_favorite": False,
-            }
-        )
-        if os.path.exists("/Volumes"):
-            for vol in os.listdir("/Volumes"):
-                path = os.path.join("/Volumes", vol)
-                if os.path.ismount(path):
-                    try:
-                        usage = shutil.disk_usage(path)
-                        drives.append(
-                            {
-                                "name": vol,
-                                "path": path,
-                                "total": usage.total,
-                                "used": usage.used,
-                                "free": usage.free,
-                                "is_favorite": False,
-                            }
-                        )
-                    except OSError:
-                        pass
-    except OSError:
-        pass
-    return drives
-
-
-def _get_linux_drives():
-    """Gets Linux drives."""
-    drives = []
-    try:
-        usage = shutil.disk_usage("/")
-        drives.append(
-            {
-                "name": "Root File System",
-                "path": "/",
-                "total": usage.total,
-                "used": usage.used,
-                "free": usage.free,
-                "is_favorite": False,
-            }
-        )
-    except OSError:
-        pass
-    return drives
 
 
 def _get_favorite_drives():
@@ -183,12 +97,7 @@ def _get_favorite_drives():
 @app.route("/api/drives", methods=["GET"])
 def handle_api_drives():
     """Enumerates available OS drives and saved network favorites."""
-    if sys.platform == "win32":
-        drives = _get_win_drives()
-    elif sys.platform == "darwin":
-        drives = _get_mac_drives()
-    else:
-        drives = _get_linux_drives()
+    drives = os_utils.get_drives()
 
     if not any(d for d in drives if not d.get("is_favorite")):
         try:
@@ -316,7 +225,7 @@ def handle_api_update_check():
 @app.route("/api/update/status", methods=["GET"])
 def handle_api_update_status():
     """Polls the current state of a running update operation."""
-    return jsonify({"state": UpdateState.state, "message": UpdateState.message})
+    return jsonify(UPDATE_MANAGER.get_state())
 
 
 @app.route("/api/select_dir", methods=["POST"])
@@ -426,19 +335,7 @@ def handle_post_reveal():
     data = request.get_json()
     path = data.get("path")
 
-    if path and os.path.exists(path):
-        try:
-            if sys.platform == "win32":
-                subprocess.run(
-                    ["explorer", "/select,", os.path.normpath(path)],
-                    check=False,
-                )
-            elif sys.platform == "darwin":
-                subprocess.run(["open", "-R", path], check=False)
-            else:
-                subprocess.run(["xdg-open", os.path.dirname(path)], check=False)
-        except OSError:
-            pass
+    os_utils.reveal_file_in_explorer(path)
 
     return jsonify({"success": True})
 
@@ -469,203 +366,5 @@ def handle_post_settings():
 @app.route("/api/update/apply", methods=["POST"])
 def handle_post_update_apply():
     """Initiates the multi-stage auto-update sequence in a background thread."""
-    UpdateState.state = "starting"
-    UpdateState.message = "Starting update process..."
-
-    thread = threading.Thread(target=perform_update, daemon=True)
-    thread.start()
-
+    UPDATE_MANAGER.start_update()
     return jsonify({"success": True})
-
-
-def _apply_installer_update(dest_file, temp_dir, upath):
-    """Applies an installer based update."""
-    UpdateState.state = "installing"
-    UpdateState.message = "Installing the update..."
-    time.sleep(1)
-
-    UpdateState.state = "restarting"
-    UpdateState.message = "Restarting the application..."
-    time.sleep(3)
-
-    current_exe = sys.executable
-    exe_basename = os.path.basename(current_exe)
-    if getattr(sys, "frozen", False):
-        launch_cmd = f'explorer.exe "{current_exe}"'
-    else:
-        main_script = os.path.abspath(sys.argv[0])
-        launch_cmd = f'start "" "{current_exe}" "{main_script}"'
-
-    bat_path = os.path.join(temp_dir, "update_installer.bat")
-    bat_content = f"""@echo off
-timeout /t 2 /nobreak > NUL
-taskkill /IM "{exe_basename}" /F > NUL 2>&1
-start /wait "" "{dest_file}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /UPDATEPATH="{upath}"
-{launch_cmd}
-del "%~f0"
-"""
-    with open(bat_path, "w", encoding="utf-8") as bat_file:
-        bat_file.write(bat_content)
-
-    # 0x00000008 is DETACHED_PROCESS
-    # pylint: disable=consider-using-with
-    subprocess.Popen(["cmd.exe", "/c", bat_path], creationflags=0x00000008)
-    os._exit(0)
-
-
-def _apply_executable_update(dest_file, temp_dir):
-    """Applies an executable based update."""
-    UpdateState.state = "installing"
-    UpdateState.message = "Installing the update..."
-    time.sleep(1)
-
-    current_exe = sys.executable
-    if getattr(sys, "frozen", False):
-        old_exe = current_exe.replace(".exe", "_old.exe")
-        if os.path.exists(old_exe):
-            try:
-                os.remove(old_exe)
-            except OSError:
-                pass
-
-        os.rename(current_exe, old_exe)
-        shutil.copy2(dest_file, current_exe)
-
-        UpdateState.state = "restarting"
-        UpdateState.message = "Restarting the application..."
-        time.sleep(3)
-
-        bat_path = os.path.join(temp_dir, "update_executable.bat")
-        exe_basename = os.path.basename(current_exe)
-        old_basename = os.path.basename(old_exe)
-        bat_content = f"""@echo off
-timeout /t 2 /nobreak > NUL
-taskkill /IM "{exe_basename}" /F > NUL 2>&1
-taskkill /IM "{old_basename}" /F > NUL 2>&1
-del "{old_exe}" > NUL 2>&1
-explorer.exe "{current_exe}"
-del "%~f0"
-"""
-        with open(bat_path, "w", encoding="utf-8") as bat_file:
-            bat_file.write(bat_content)
-
-        # pylint: disable=consider-using-with
-        subprocess.Popen(
-            ["cmd.exe", "/c", bat_path], creationflags=0x00000008
-        )
-        os._exit(0)
-    else:
-        UpdateState.state = "error"
-        UpdateState.message = "Not running as frozen executable."
-
-
-def _apply_folder_update(dest_file, temp_dir):
-    """Applies a folder based update."""
-    UpdateState.state = "installing"
-    UpdateState.message = "Installing the update..."
-    time.sleep(1)
-
-    extract_dir = os.path.join(
-        temp_dir, "filedestroyer_update_" + str(int(time.time()))
-    )
-    os.makedirs(extract_dir, exist_ok=True)
-
-    with zipfile.ZipFile(dest_file, "r") as zip_ref:
-        zip_ref.extractall(extract_dir)
-
-    UpdateState.state = "restarting"
-    UpdateState.message = "Restarting the application..."
-    time.sleep(3)
-
-    current_dir = os.getcwd()
-
-    bat_path = os.path.join(temp_dir, "update_filedestroyer.bat")
-    bat_content = f"""@echo off
-timeout /t 2 /nobreak > nul
-xcopy /s /y /e "{extract_dir}\\*" "{current_dir}\\"
-cd /d "{current_dir}"
-if exist run.bat (
-    start run.bat
-) else (
-    start python main.py
-)
-del "%~f0"
-"""
-    with open(bat_path, "w", encoding="utf-8") as bat_file:
-        bat_file.write(bat_content)
-
-    # pylint: disable=consider-using-with
-    subprocess.Popen(["cmd.exe", "/c", bat_path], creationflags=0x00000008)
-    os._exit(0)
-
-
-def perform_update(): # pylint: disable=too-many-statements
-    """Background worker function that orchestrates the complex application auto-update process."""
-    UpdateState.state = "downloading"
-    UpdateState.message = "Downloading the update..."
-
-    config = {}
-    if os.path.exists(CONFIG_FILE):
-        try:
-            with open(CONFIG_FILE, "r", encoding="utf-8") as config_file:
-                config = json.load(config_file)
-        except (OSError, json.JSONDecodeError):
-            pass
-
-    upath = config.get("update_path", "")
-    if not upath or not os.path.exists(upath):
-        UpdateState.state = "error"
-        UpdateState.message = "Invalid update path."
-        return
-
-    info_file = os.path.join(upath, "update_info.json")
-    if not os.path.exists(info_file):
-        UpdateState.state = "error"
-        UpdateState.message = "update_info.json not found."
-        return
-
-    with open(info_file, "r", encoding="utf-8") as u_file:
-        u_info = json.load(u_file)
-
-    update_type = u_info.get("update_type", "installer")
-    file_name = u_info.get("file")
-    if not file_name:
-        UpdateState.state = "error"
-        UpdateState.message = "No file specified in update_info.json."
-        return
-
-    source_file = os.path.join(upath, file_name)
-    if not os.path.exists(source_file):
-        UpdateState.state = "error"
-        UpdateState.message = "Update file not found on network share."
-        return
-
-    temp_dir = tempfile.gettempdir()
-    dest_file = os.path.join(temp_dir, file_name)
-
-    def download_with_progress(src, dst):
-        total_size = os.path.getsize(src)
-        copied = 0
-        with open(src, "rb") as f_in, open(dst, "wb") as f_out:
-            while True:
-                chunk = f_in.read(1024 * 1024)
-                if not chunk:
-                    break
-                f_out.write(chunk)
-                copied += len(chunk)
-                if total_size > 0:
-                    percent = int((copied / total_size) * 100)
-                    UpdateState.message = f"Downloading the update... {percent}%"
-        shutil.copystat(src, dst)
-
-    try:
-        download_with_progress(source_file, dest_file)
-        if update_type == "installer":
-            _apply_installer_update(dest_file, temp_dir, upath)
-        elif update_type == "executable":
-            _apply_executable_update(dest_file, temp_dir)
-        elif update_type == "folder":
-            _apply_folder_update(dest_file, temp_dir)
-    except OSError as e:
-        UpdateState.state = "error"
-        UpdateState.message = f"Update failed: {e}"

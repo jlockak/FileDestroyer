@@ -1,7 +1,7 @@
 [Setup]
 ; Application metadata
 AppName=File Destroyer
-AppVersion=1.1.3
+AppVersion=1.1.4
 AppPublisher=Jeremy Laughlin
 AppPublisherURL=info@aklaughlin.com
 
@@ -41,36 +41,3 @@ Name: "{autodesktop}\File Destroyer"; Filename: "{app}\File Destroyer.exe"; Task
 ; Option to launch the app immediately after the installer finishes
 Filename: "{app}\File Destroyer.exe"; Description: "Launch File Destroyer"; Flags: nowait postinstall skipifsilent
 
-[Code]
-// This procedure runs at the end of the installation process
-procedure CurStepChanged(CurStep: TSetupStep);
-var
-  ConfigPath: String;
-  JsonContent: String;
-  SourceDir: String;
-begin
-  if CurStep = ssPostInstall then
-  begin
-    // Get the installation directory (where the app was just installed)
-    ConfigPath := ExpandConstant('{userappdata}\FileDestroyer\disk_analyzer_config.json');
-
-    // Get the directory where the installer is currently running from (the network share), or override via /UPDATEPATH
-    SourceDir := ExpandConstant('{param:UPDATEPATH|' + ExpandConstant('{src}') + '}');
-
-    // Escape backslashes for JSON format (e.g. \\server\share becomes \\\\server\\share)
-    StringChangeEx(SourceDir, '\', '\\', True);
-
-    // Only write the config file if it DOES NOT already exist.
-    // This prevents wiping out the user's saved favorites and update_path during an auto-update.
-    if not FileExists(ConfigPath) then
-    begin
-      // Construct the JSON content
-      JsonContent := '{' + #13#10 +
-                     '  "update_path": "' + SourceDir + '"' + #13#10 +
-                     '}';
-
-      // Write the JSON string to disk_analyzer_config.json
-      SaveStringToFile(ConfigPath, JsonContent, False);
-    end;
-  end;
-end;

@@ -61,9 +61,9 @@ function initChart() {
 
                 // Create the floating label if it doesn't exist
                 if (!dragGhost) {
-                    dragGhost = document.createElement('div');
-                    dragGhost.className = 'fixed pointer-events-none z-[100] bg-red-900/90 text-white px-3 py-2 rounded shadow-2xl text-sm font-bold flex items-center space-x-2 border border-red-500';
-                    dragGhost.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg><span>Queue: ${chartDragData.name}</span>`;
+                    const tpl = document.getElementById('tpl-drag-ghost');
+                    dragGhost = tpl.content.cloneNode(true).firstElementChild;
+                    dragGhost.querySelector('.ghost-text').textContent = `Queue: ${chartDragData.name}`;
                     document.body.appendChild(dragGhost);
                 }
 
@@ -309,12 +309,12 @@ function renderDetailsList(items) {
     }
 
     items.forEach((item, index) => {
-        const el = document.createElement('div');
+        const tpl = document.getElementById('tpl-details-list-item');
+        const el = tpl.content.cloneNode(true).firstElementChild;
 
         // --- NEW: Zebra Striping ---
         const zebraClass = index % 2 === 0 ? 'bg-transparent' : 'bg-gray-100/50 dark:bg-gray-800/30';
-
-        el.className = `list-item-anim flex justify-between items-center p-2 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700 group cursor-pointer border border-transparent transition-colors ${zebraClass}`;
+        el.className += ` ${zebraClass}`;
 
         el.draggable = true;
         el.title = "Drag item to queue or click to navigate";
@@ -325,29 +325,12 @@ function renderDetailsList(items) {
 
         // --- NEW: Color Swatch (Matches the ECharts algorithm perfectly) ---
         const color = CHART_COLORS[index % CHART_COLORS.length];
-        const swatch = `<div class="w-3 h-3 rounded-full mr-3 flex-shrink-0 shadow-sm" style="background-color: ${color}"></div>`;
+        el.querySelector('.swatch-container').innerHTML = `<div class="w-3 h-3 rounded-full shadow-sm" style="background-color: ${color}"></div>`;
 
         const icon = item.is_dir
-            ? '<svg class="w-5 h-5 text-blue-500 dark:text-blue-400 mr-2 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z"></path></svg>'
-            : '<svg class="w-5 h-5 text-gray-400 mr-2 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>';
-
-        // --- NEW: Better Typography (font-medium added) ---
-        el.innerHTML = `
-            <div class="flex items-center overflow-hidden flex-1 node-link">
-                ${swatch}
-                ${icon}
-                <span class="text-sm text-gray-800 dark:text-gray-300 font-medium truncate group-hover:text-black dark:group-hover:text-white transition-colors item-name"></span>
-            </div>
-            <div class="flex items-center pl-2 space-x-1">
-                <span class="text-xs font-mono text-gray-500 dark:text-gray-400 item-size mr-2"></span>
-                <button class="reveal-btn text-gray-400 dark:text-gray-500 hover:text-blue-500 dark:hover:text-blue-400 p-1 rounded hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors" title="Reveal in OS">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
-                </button>
-                <button class="queue-btn text-gray-400 dark:text-gray-500 hover:text-red-500 dark:hover:text-red-400 p-1 rounded hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors" title="Add to Delete Queue">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
-                </button>
-            </div>
-        `;
+            ? '<svg class="w-5 h-5 text-blue-500 dark:text-blue-400" fill="currentColor" viewBox="0 0 20 20"><path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z"></path></svg>'
+            : '<svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>';
+        el.querySelector('.icon-container').innerHTML = icon;
 
         el.querySelector('.item-name').textContent = item.name;
         el.querySelector('.item-size').textContent = formatBytes(item.size);
@@ -366,24 +349,8 @@ function renderQueue() {
     let totalSize = 0;
     deleteQueue.forEach((item, id) => {
         totalSize += item.size;
-        const el = document.createElement('div');
-        // UPDATE: Light mode borders and backgrounds
-        el.className = 'flex justify-between items-center p-2 rounded bg-white dark:bg-gray-950/50 border border-gray-200 dark:border-gray-800 hover:border-red-300 dark:hover:border-red-900/50 group shadow-sm dark:shadow-none';
-
-        el.innerHTML = `
-            <div class="flex-1 min-w-0 pr-2 path-container">
-                <div class="text-sm text-gray-800 dark:text-gray-300 truncate item-name"></div>
-                <div class="text-xs font-mono text-gray-500 dark:text-gray-500 item-size"></div>
-            </div>
-            <div class="flex items-center space-x-1">
-                <button class="reveal-btn text-gray-400 dark:text-gray-600 hover:text-blue-500 dark:hover:text-blue-400 p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors" title="Reveal in OS">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
-                </button>
-                <button class="remove-btn text-gray-400 dark:text-gray-600 hover:text-red-500 dark:hover:text-red-400 p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors" title="Remove from Queue">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-                </button>
-            </div>
-        `;
+        const tpl = document.getElementById('tpl-queue-item');
+        const el = tpl.content.cloneNode(true).firstElementChild;
 
         el.querySelector('.path-container').title = item.path;
         el.querySelector('.item-name').textContent = item.name;
@@ -489,21 +456,10 @@ function renderDupeResults(results) {
         totalWasted += group.size * (group.files.length - 1);
     });
 
-    const statsHeader = document.createElement('div');
-    statsHeader.className = 'mb-6 flex justify-between items-center bg-blue-900/20 p-4 rounded-lg border border-blue-900/50 shadow-inner';
-    statsHeader.innerHTML = `
-                <div>
-                    <h3 class="text-lg font-bold text-blue-100">Found ${results.length} Identical Groups</h3>
-                    <p class="text-sm text-blue-300/80 mb-3">You can safely remove the redundancies to reclaim space.</p>
-                    <button id="master-queue-all-btn" class="bg-red-600 hover:bg-red-500 text-white font-bold py-2 px-4 rounded transition shadow text-sm">
-                        Auto-Queue All Redundancies
-                    </button>
-                </div>
-                <div class="text-right">
-                    <div class="text-sm text-gray-400">Potential Savings</div>
-                    <div class="text-2xl font-black text-green-400 font-mono">${formatBytes(totalWasted)}</div>
-                </div>
-            `;
+    const tplStats = document.getElementById('tpl-dupe-stats-header');
+    const statsHeader = tplStats.content.cloneNode(true).firstElementChild;
+    statsHeader.querySelector('.stats-title').textContent = `Found ${results.length} Identical Groups`;
+    statsHeader.querySelector('.stats-savings').textContent = formatBytes(totalWasted);
     container.appendChild(statsHeader);
 
     // Master Queue All action
@@ -519,20 +475,12 @@ function renderDupeResults(results) {
     };
 
     results.forEach((group, index) => {
-        const groupEl = document.createElement('div');
-        groupEl.className = 'mb-6 bg-gray-900/80 border border-gray-700/50 rounded-lg overflow-hidden shadow-lg';
+        const tplGroup = document.getElementById('tpl-dupe-group');
+        const groupEl = tplGroup.content.cloneNode(true).firstElementChild;
+        groupEl.querySelector('.group-number').textContent = `GROUP ${index + 1}`;
+        groupEl.querySelector('.group-size').textContent = `${formatBytes(group.size)} each`;
 
-        const header = document.createElement('div');
-        header.className = 'bg-gray-800/80 p-3 flex justify-between items-center border-b border-gray-700/50';
-        header.innerHTML = `
-                    <div class="flex items-center">
-                        <span class="font-bold text-gray-200 bg-gray-700 px-2 py-0.5 rounded text-xs mr-3">GROUP ${index + 1}</span>
-                        <span class="text-blue-400 font-mono text-sm font-semibold">${formatBytes(group.size)} each</span>
-                    </div>
-                    <button class="queue-all-btn text-xs bg-gray-700 hover:bg-red-900/80 text-white hover:text-red-200 border border-gray-600 hover:border-red-800 px-3 py-1.5 rounded transition shadow-sm font-medium">
-                        Queue All but One
-                    </button>
-                `;
+        const header = groupEl.querySelector('.bg-gray-800\\/80');
 
         header.querySelector('.queue-all-btn').onclick = () => {
             for (let i = 1; i < group.files.length; i++) {
@@ -544,17 +492,16 @@ function renderDupeResults(results) {
             renderDupeResults(results);
             container.scrollTop = st;
         };
-        groupEl.appendChild(header);
 
-        const list = document.createElement('div');
-        list.className = 'divide-y divide-gray-800/50';
+        const list = groupEl.querySelector('.group-list');
 
         group.files.forEach((file, fileIndex) => {
             const isKept = (fileIndex === 0);
             const isQueued = deleteQueue.has(file.id);
 
-            const row = document.createElement('div');
-            row.className = `p-3 flex justify-between items-center transition group/row ${isQueued ? 'bg-gray-800/40 opacity-50' : (isKept ? 'bg-green-900/10' : 'hover:bg-gray-800')}`;
+            const tplRow = document.getElementById('tpl-dupe-file-row');
+            const row = tplRow.content.cloneNode(true).firstElementChild;
+            row.className += ` ${isQueued ? 'bg-gray-800/40 opacity-50' : (isKept ? 'bg-green-900/10' : 'hover:bg-gray-800')}`;
 
             let actionsHtml = '';
             if (isKept) {
@@ -571,15 +518,19 @@ function renderDupeResults(results) {
                 `;
             }
 
-            row.innerHTML = `
-                        <div class="flex items-center overflow-hidden pr-4">
-                            <svg class="w-4 h-4 ${isKept ? 'text-green-500' : 'text-gray-500'} mr-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
-                            <div class="text-sm ${isKept ? 'text-green-300' : 'text-gray-300'} truncate font-mono path-text select-all ${isQueued ? 'line-through' : ''}"></div>
-                        </div>
-                        <div class="flex items-center">
-                            ${actionsHtml}
-                        </div>
-                    `;
+            const pathText = row.querySelector('.path-text');
+            const rowIcon = row.querySelector('.row-icon');
+            
+            if (isKept) {
+                rowIcon.classList.add('text-green-500');
+                pathText.classList.add('text-green-300');
+            } else {
+                rowIcon.classList.add('text-gray-500');
+                pathText.classList.add('text-gray-300');
+                if (isQueued) pathText.classList.add('line-through');
+            }
+            
+            row.querySelector('.row-actions').innerHTML = actionsHtml;
 
             row.querySelector('.path-text').textContent = file.path;
             row.querySelector('.path-text').title = file.path;
@@ -628,7 +579,6 @@ function renderDupeResults(results) {
             list.appendChild(row);
         });
 
-        groupEl.appendChild(list);
         container.appendChild(groupEl);
     });
 }
@@ -666,31 +616,32 @@ async function loadDrives() {
             ? `<svg class="w-6 h-6 text-purple-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z"></path></svg>`
             : `<svg class="w-6 h-6 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"></path></svg>`;
 
-        const el = document.createElement('div');
-        el.className = `bg-white dark:bg-gray-800 rounded-xl p-5 shadow-sm hover:shadow-lg transition-all cursor-pointer border border-gray-200 dark:border-gray-700 flex flex-col group relative ${isOffline ? 'opacity-50 grayscale' : ''}`;
-
-        el.innerHTML = `
-            <div class="flex justify-between items-start mb-4">
-                <div class="flex items-center space-x-3">
-                    ${icon}
-                    <div>
-                        <h3 class="font-bold text-gray-900 dark:text-white">${drive.name}</h3>
-                        <p class="text-xs text-gray-500 font-mono mt-0.5 truncate max-w-[200px]" title="${drive.path}">${drive.path}</p>
-                    </div>
-                </div>
-                ${drive.is_favorite ? `<button class="fav-rm-btn text-gray-400 hover:text-red-500 transition-colors z-10"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg></button>` : ''}
-            </div>
-
-            <div class="mt-auto">
-                <div class="flex justify-between text-xs mb-1.5 font-medium ${pct > 90 ? 'text-red-500' : 'text-gray-500 dark:text-gray-400'}">
-                    <span>${pct}% Used</span>
-                    <span>${freeStr}</span>
-                </div>
-                <div class="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2.5 overflow-hidden">
-                    <div class="h-2.5 rounded-full ${pct > 90 ? 'bg-red-500' : 'bg-blue-500'} transition-all" style="width: ${pct}%"></div>
-                </div>
-            </div>
-        `;
+        const tpl = document.getElementById('tpl-drive-card');
+        const el = tpl.content.cloneNode(true).firstElementChild;
+        if (isOffline) el.className += ' opacity-50 grayscale';
+        
+        el.querySelector('.drive-icon-container').innerHTML = icon;
+        el.querySelector('.drive-name').textContent = drive.name;
+        
+        const pathEl = el.querySelector('.drive-path');
+        pathEl.textContent = drive.path;
+        pathEl.title = drive.path;
+        
+        if (drive.is_favorite) {
+            el.querySelector('.fav-rm-btn').classList.remove('hidden');
+        }
+        
+        const statsText = el.querySelector('.drive-stats-text');
+        if (pct > 90) {
+            statsText.classList.remove('text-gray-500', 'dark:text-gray-400');
+            statsText.classList.add('text-red-500');
+        }
+        el.querySelector('.drive-pct-text').textContent = `${pct}% Used`;
+        el.querySelector('.drive-free-text').textContent = freeStr;
+        
+        const pctBar = el.querySelector('.drive-pct-bar');
+        pctBar.classList.add(pct > 90 ? 'bg-red-500' : 'bg-blue-500');
+        pctBar.style.width = `${pct}%`;
 
         // Click the card to scan
         if (!isOffline) {

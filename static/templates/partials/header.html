@@ -1,0 +1,34 @@
+    <header id="app-header" class="pywebview-drag-region cursor-move bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 p-4 shadow-sm dark:shadow-lg flex justify-between items-center z-10 transition-colors duration-300">
+
+        <div id="header-title" class="flex items-center space-x-3">
+            <img src="/static/images/icon.svg" class="w-8 h-8 pywebview-no-drag" alt="App Icon"/>
+            <h1 class="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-600 to-purple-600 dark:from-blue-400 dark:to-purple-400 tracking-wide">File Destroyer</h1>
+        </div>
+
+        <div id="header-actions" class="flex space-x-4 items-center flex-1 justify-end">
+            <div id="status-indicator" class="flex items-center space-x-2 text-sm text-gray-500 dark:text-gray-400 opacity-0 transition-opacity duration-300 mr-2">
+                <div class="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></div>
+                <span id="status-text">Scanning...</span>
+            </div>
+
+            <button id="theme-toggle" onclick="toggleTheme()" class="pywebview-no-drag p-2 rounded-lg text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors mr-2" title="Toggle Light/Dark Mode"></button>
+            <button id="btn-dupes" onclick="openDupeModal()" disabled class="pywebview-no-drag bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 disabled:opacity-50 px-4 py-2 rounded-lg text-sm transition-all border border-gray-200 dark:border-gray-700">Find Duplicates</button>
+            <button id="btn-cancel" onclick="cancelScan()" class="pywebview-no-drag hidden bg-red-600 px-5 py-2 rounded-lg text-sm text-white hover:bg-red-500">Cancel</button>
+            <button id="btn-scan" onclick="requestScan()" class="pywebview-no-drag bg-blue-600 px-5 py-2 rounded-lg text-sm text-white hover:bg-blue-500">Select Directory</button>
+        </div>
+
+        <div id="window-controls" class="flex items-center space-x-2 pywebview-no-drag ml-4 pl-4 border-l border-gray-200 dark:border-gray-700">
+            <button id="btn-settings" onclick="openSettings()" class="p-2 text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 rounded transition-colors" title="Settings">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+            </button>
+            <button id="btn-win-min" onclick="minimizeWindow()" class="p-2 text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 rounded transition-colors" title="Minimize">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4"></path></svg>
+            </button>
+            <button id="btn-win-max" onclick="maximizeWindow()" class="p-2 text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 rounded transition-colors" title="Maximize">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" ry="2" stroke-width="2"></rect></svg>
+            </button>
+            <button id="btn-win-close" onclick="closeWindow()" class="p-2 text-gray-400 hover:text-white hover:bg-red-500 rounded transition-colors" title="Close">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+            </button>
+        </div>
+    </header>

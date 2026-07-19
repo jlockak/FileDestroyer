@@ -19,6 +19,8 @@ import time
 import threading
 from urllib.parse import urlparse, parse_qs
 from http.server import BaseHTTPRequestHandler
+from jinja2 import Environment, FileSystemLoader
+
 from src import DiskScanner, DuplicateFinder
 from src import helpers
 from src import version
@@ -66,13 +68,20 @@ class WebAppAPIHandler(BaseHTTPRequestHandler):
         parsed_url = urlparse(self.path)
         filepath = helpers.get_asset_path(os.path.join('static', 'html', 'base.html'))
 
-        # Serve the main Single Page Application (SPA) HTML file
+        # Serve the main Single Page Application (SPA) HTML file using Jinja2
         if parsed_url.path == '/':
             self.send_response(200)
             self.send_header('Content-type', 'text/html')
             self.end_headers()
-            with open(filepath, 'rb') as f:
-                    self.wfile.write(f.read())
+            
+            # Setup Jinja2 environment pointing to our modular templates
+            template_dir = helpers.get_asset_path(os.path.join('static', 'templates'))
+            env = Environment(loader=FileSystemLoader(template_dir))
+            template = env.get_template('layout.html')
+            
+            # Render and send the stitched HTML
+            html_content = template.render()
+            self.wfile.write(html_content.encode('utf-8'))
             return
 
         # Updated to serve files specifically out of the /static/js/ sub-directory

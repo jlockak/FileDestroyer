@@ -1,0 +1,118 @@
+    <div id="templates" style="display: none;">
+        <!-- Drive Card Template -->
+        <template id="tpl-drive-card">
+            <div class="drive-card bg-white dark:bg-gray-800 rounded-xl p-5 shadow-sm hover:shadow-lg transition-all cursor-pointer border border-gray-200 dark:border-gray-700 flex flex-col group relative">
+                <div class="flex justify-between items-start mb-4">
+                    <div class="flex items-center space-x-3">
+                        <div class="drive-icon-container"></div>
+                        <div>
+                            <h3 class="drive-name font-bold text-gray-900 dark:text-white"></h3>
+                            <p class="drive-path text-xs text-gray-500 font-mono mt-0.5 truncate max-w-[200px]"></p>
+                        </div>
+                    </div>
+                    <button class="fav-rm-btn hidden text-gray-400 hover:text-red-500 transition-colors z-10">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                    </button>
+                </div>
+                <div class="mt-auto">
+                    <div class="drive-stats-text flex justify-between text-xs mb-1.5 font-medium">
+                        <span class="drive-pct-text"></span>
+                        <span class="drive-free-text"></span>
+                    </div>
+                    <div class="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2.5 overflow-hidden">
+                        <div class="drive-pct-bar h-2.5 rounded-full transition-all"></div>
+                    </div>
+                </div>
+            </div>
+        </template>
+
+        <!-- Details List Item Template -->
+        <template id="tpl-details-list-item">
+            <div class="list-item-anim flex justify-between items-center p-2 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700 group cursor-pointer border border-transparent transition-colors">
+                <div class="flex items-center overflow-hidden flex-1 node-link">
+                    <div class="swatch-container mr-3 flex-shrink-0"></div>
+                    <div class="icon-container mr-2 flex-shrink-0"></div>
+                    <span class="text-sm text-gray-800 dark:text-gray-300 font-medium truncate group-hover:text-black dark:group-hover:text-white transition-colors item-name"></span>
+                </div>
+                <div class="flex items-center pl-2 space-x-1">
+                    <span class="text-xs font-mono text-gray-500 dark:text-gray-400 item-size mr-2"></span>
+                    <button class="reveal-btn text-gray-400 dark:text-gray-500 hover:text-blue-500 dark:hover:text-blue-400 p-1 rounded hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors" title="Reveal in OS">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                    </button>
+                    <button class="queue-btn text-gray-400 dark:text-gray-500 hover:text-red-500 dark:hover:text-red-400 p-1 rounded hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors" title="Add to Delete Queue">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                    </button>
+                </div>
+            </div>
+        </template>
+
+        <!-- Queue Item Template -->
+        <template id="tpl-queue-item">
+            <div class="queue-row flex justify-between items-center p-2 rounded bg-white dark:bg-gray-950/50 border border-gray-200 dark:border-gray-800 hover:border-red-300 dark:hover:border-red-900/50 group shadow-sm dark:shadow-none">
+                <div class="flex-1 min-w-0 pr-2 path-container">
+                    <div class="text-sm text-gray-800 dark:text-gray-300 truncate item-name"></div>
+                    <div class="text-xs font-mono text-gray-500 dark:text-gray-500 item-size"></div>
+                </div>
+                <div class="flex items-center space-x-1">
+                    <button class="reveal-btn text-gray-400 dark:text-gray-600 hover:text-blue-500 dark:hover:text-blue-400 p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors" title="Reveal in OS">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                    </button>
+                    <button class="remove-btn text-gray-400 dark:text-gray-600 hover:text-red-500 dark:hover:text-red-400 p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors" title="Remove from Queue">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                    </button>
+                </div>
+            </div>
+        </template>
+
+        <!-- Dupe Stats Header Template -->
+        <template id="tpl-dupe-stats-header">
+            <div class="mb-6 flex justify-between items-center bg-blue-900/20 p-4 rounded-lg border border-blue-900/50 shadow-inner">
+                <div>
+                    <h3 class="stats-title text-lg font-bold text-blue-100"></h3>
+                    <p class="text-sm text-blue-300/80 mb-3">You can safely remove the redundancies to reclaim space.</p>
+                    <button id="master-queue-all-btn" class="bg-red-600 hover:bg-red-500 text-white font-bold py-2 px-4 rounded transition shadow text-sm">
+                        Auto-Queue All Redundancies
+                    </button>
+                </div>
+                <div class="text-right">
+                    <div class="text-sm text-gray-400">Potential Savings</div>
+                    <div class="stats-savings text-2xl font-black text-green-400 font-mono"></div>
+                </div>
+            </div>
+        </template>
+
+        <!-- Dupe Group Container Template -->
+        <template id="tpl-dupe-group">
+            <div class="mb-6 bg-gray-900/80 border border-gray-700/50 rounded-lg overflow-hidden shadow-lg">
+                <div class="bg-gray-800/80 p-3 flex justify-between items-center border-b border-gray-700/50">
+                    <div class="flex items-center">
+                        <span class="group-number font-bold text-gray-200 bg-gray-700 px-2 py-0.5 rounded text-xs mr-3"></span>
+                        <span class="group-size text-blue-400 font-mono text-sm font-semibold"></span>
+                    </div>
+                    <button class="queue-all-btn text-xs bg-gray-700 hover:bg-red-900/80 text-white hover:text-red-200 border border-gray-600 hover:border-red-800 px-3 py-1.5 rounded transition shadow-sm font-medium">
+                        Queue All but One
+                    </button>
+                </div>
+                <div class="group-list divide-y divide-gray-800/50"></div>
+            </div>
+        </template>
+
+        <!-- Dupe File Row Template -->
+        <template id="tpl-dupe-file-row">
+            <div class="dupe-row p-3 flex justify-between items-center transition group/row">
+                <div class="flex items-center overflow-hidden pr-4">
+                    <svg class="row-icon w-4 h-4 mr-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+                    <div class="text-sm truncate font-mono path-text select-all"></div>
+                </div>
+                <div class="row-actions flex items-center"></div>
+            </div>
+        </template>
+        
+        <!-- Drag Ghost Template -->
+        <template id="tpl-drag-ghost">
+            <div class="drag-ghost-container fixed pointer-events-none z-[100] bg-red-900/90 text-white px-3 py-2 rounded shadow-2xl text-sm font-bold flex items-center space-x-2 border border-red-500">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                <span class="ghost-text"></span>
+            </div>
+        </template>
+    </div>

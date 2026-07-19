@@ -1,3 +1,14 @@
+"""
+Module defining the REST API and static file server for the frontend UI.
+
+This module provides the `WebAppAPIHandler` class, a custom HTTP request handler 
+that bridges the JavaScript frontend with the Python backend. It handles:
+- Serving static HTML, CSS, JS, and image assets.
+- Routing REST API requests (e.g., fetching drives, scanning directories, finding duplicates).
+- Interfacing with the file system securely to delete files.
+- Managing the complex, multi-stage application auto-update process.
+"""
+
 import os
 import json
 import shutil
@@ -28,12 +39,34 @@ dupe_finder = DuplicateFinder.DuplicateFinder(scanner)
 update_status = {"state": "idle", "message": ""}
 
 class WebAppAPIHandler(BaseHTTPRequestHandler):
+    """
+    Custom HTTP request handler for the FileDestroyer backend.
 
-
+    This class extends Python's built-in `BaseHTTPRequestHandler` to provide routing 
+    logic for both static file serving and RESTful API endpoints. Since the HTTP 
+    server runs in a dedicated background thread, all methods here are executed 
+    concurrently alongside the main PyWebView UI thread.
+    """
     def do_GET(self):
+        """
+        Handles all incoming HTTP GET requests.
+        
+        Routes:
+        - `/`: Serves the main application HTML (base.html).
+        - `/static/js/*`: Serves JavaScript files.
+        - `/static/images/*`: Serves image assets (SVGs, PNGs, etc.).
+        - `/api/drives`: Enumerates available OS drives and saved network favorites.
+        - `/api/status`: Returns the current progress of the disk scanner.
+        - `/api/node`: Retrieves metadata and chart data for a specific directory tree node.
+        - `/api/dupes/status`: Returns the progress and results of the duplicate finder.
+        - `/api/settings`: Returns user settings (e.g., the configured auto-update path).
+        - `/api/update/check`: Checks the remote update path for a newer software version.
+        - `/api/update/status`: Polls the current state of a running update operation.
+        """
         parsed_url = urlparse(self.path)
         filepath = helpers.get_asset_path(os.path.join('static', 'html', 'base.html'))
 
+        # Serve the main Single Page Application (SPA) HTML file
         if parsed_url.path == '/':
             self.send_response(200)
             self.send_header('Content-type', 'text/html')
@@ -267,10 +300,24 @@ class WebAppAPIHandler(BaseHTTPRequestHandler):
             self.wfile.write(json.dumps(update_status).encode('utf-8'))
             return
 
+        # Fallback for unrecognized routes
         self.send_response(404)
         self.end_headers()
 
     def do_POST(self):
+        """
+        Handles all incoming HTTP POST requests.
+        
+        Routes:
+        - `/api/select_dir`: Initiates a disk scan. Opens an OS folder picker if no path is provided.
+        - `/api/dupes/start`: Triggers the background duplicate finding engine.
+        - `/api/cancel_scan`: Signals the background scanner to abort prematurely.
+        - `/api/favorites`: Adds or removes a network path from the user's favorites list.
+        - `/api/delete`: Moves files/directories to the OS recycle bin or permanently deletes them.
+        - `/api/reveal`: Opens the host OS file explorer and selects the specified file.
+        - `/api/settings`: Saves user settings (e.g., configuring the auto-update path).
+        - `/api/update/apply`: Initiates the multi-stage auto-update sequence in a background thread.
+        """
         parsed_url = urlparse(self.path)
 
         if parsed_url.path == '/api/select_dir':
@@ -450,12 +497,22 @@ class WebAppAPIHandler(BaseHTTPRequestHandler):
             return
 
         elif parsed_url.path == '/api/update/apply':
+            # Acknowledge the update request immediately so the frontend can start polling /api/update/status
             self.send_response(200)
             self.send_header('Content-type', 'application/json')
             self.end_headers()
             self.wfile.write(json.dumps({"success": True}).encode('utf-8'))
             
             def perform_update():
+                """
+                Background worker function that orchestrates the complex application auto-update process.
+                
+                This function supports three distinct update delivery mechanisms defined in `update_info.json`:
+                1. 'installer' (Recommended): Downloads an InnoSetup executable, kills the current app, runs the installer silently, and restarts.
+                2. 'executable' (Legacy): Downloads a raw PyInstaller binary, renames the active executable to '*_old.exe', 
+                                          swaps in the new binary, kills lingering PyWebView CEF subprocesses, and restarts.
+                3. 'folder' (Dev/Source): Downloads a zip archive of source code, extracts it over the current directory, and restarts.
+                """
                 global update_status
                 update_status["state"] = "downloading"
                 update_status["message"] = "Downloading the update..."
@@ -645,9 +702,15 @@ del "%~f0"
             global update_status
             update_status = {"state": "starting", "message": "Starting update process..."}
             
-            # Run the update in a background thread so we don't freeze the server or block the HTTP response
+            # Run the update orchestrator in a background daemon thread 
+            # so we don't freeze the HTTP server or block the current API response.
             t = threading.Thread(target=perform_update, daemon=True)
             t.start()
             return
+
     def log_message(self, format, *args):
+        """
+        Overrides the BaseHTTPRequestHandler logging method to suppress verbose 
+        stdout logging for every single HTTP request (which clutters the console).
+        """
         pass

@@ -1,7 +1,16 @@
+"""
+Utility module containing common helper functions.
+
+This module provides functions for path resolution (especially crucial when 
+handling PyInstaller's temporary `_MEIPASS` directory), data transformation 
+for frontend chart rendering, and native OS file dialog interactions.
+"""
+
 import sys
 import os
 import subprocess
 
+# Safely attempt to load pywebview to detect if we have access to native UI dialogs.
 try:
     import webview
     PYWEBVIEW_AVAILABLE = True
@@ -9,18 +18,47 @@ except ImportError:
     PYWEBVIEW_AVAILABLE = False
 
 def get_asset_path(relative_path):
+def get_asset_path(relative_path: str) -> str:
     """
-    Get absolute path to resource, works for dev and for PyInstaller.
-    When PyInstaller bundles the app, it extracts files to a temp folder _MEIPASS.
+    Resolves the absolute path to a bundled resource (HTML, CSS, JS, images).
+
+    When PyInstaller bundles the application into a single executable, it extracts 
+    the bundled files to a temporary folder located at `sys._MEIPASS` at runtime.
+    This function intelligently switches between the local source directory (for development)
+    and the `_MEIPASS` directory (for production).
+
+    Args:
+        relative_path (str): The relative path to the asset (e.g., 'static/html/base.html').
+
+    Returns:
+        str: The absolute path to the asset on the local filesystem.
     """
     try:
         base_path = sys._MEIPASS
     except Exception:
-        base_path = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)),".."))
+        # If running from source, assume the current working directory is the project root
+        base_path = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
     return os.path.join(base_path, relative_path)
 
-def get_chart_data(node, current_depth=0, max_depth=2):
+def get_chart_data(node, current_depth: int = 0, max_depth: int = 2) -> dict:
+    """
+    Recursively transforms a TreeNode hierarchy into a nested JSON structure 
+    optimized for rendering the ECharts Sunburst/Treemap visualization.
+
+    To keep the frontend responsive and uncluttered, it aggregates tiny files/folders 
+    (under a 1.5% size threshold) into an "Other" category and truncates the tree 
+    beyond a maximum depth.
+
+    Args:
+        node (TreeNode): The root node of the tree or subtree.
+        current_depth (int): The current recursion depth.
+        max_depth (int): The maximum depth to recurse before aggregating children.
+
+    Returns:
+        dict: A dictionary formatted for Apache ECharts.
+    """
+    # Base case: If it's a file or we've hit the depth limit, return a leaf node
     if not node.is_dir or current_depth >= max_depth:
         return {"name": node.name, "value": node.size, "nodeId": str(id(node)), "path": node.path}
 
@@ -47,10 +85,21 @@ def get_chart_data(node, current_depth=0, max_depth=2):
         "children": children
     }
 
-def get_native_directory():
+def get_native_directory() -> str:
+    """
+    Opens a native OS folder selection dialog and returns the selected path.
+    
+    This function gracefully handles three distinct environments:
+    1. PyWebView Native Window: Uses the built-in PyWebView dialog API.
+    2. macOS Browser Fallback: Uses AppleScript to spawn a native Finder dialog.
+    3. Windows Browser Fallback: Spawns a hidden Tkinter window to trigger the Win32 dialog.
+
+    Returns:
+        str: The absolute path selected by the user, or None if cancelled or failed.
+    """
     try:
-        # 1. PROPER FIX: Use PyWebView's built-in native UI dialog!
-        # This completely bypasses the PyInstaller/sys.executable bug and uses
+        # 1. Native Window Integration
+        # This completely bypasses the PyInstaller `sys.executable` bugs and uses
         # the OS's native main thread to spawn a beautiful dialog box.
         if PYWEBVIEW_AVAILABLE and len(webview.windows) > 0:
             result = webview.windows[0].create_file_dialog(webview.FileDialog.FOLDER)
@@ -58,7 +107,7 @@ def get_native_directory():
                 return result[0]
             return None
 
-        # 2. Mac Browser Fallback (if running locally without the native window)
+        # 2. macOS Browser Fallback (if running locally without the native PyWebView window)
         if sys.platform == 'darwin':
             script = '''
             tell application (path to frontmost application as text)

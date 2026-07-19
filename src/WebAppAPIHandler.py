@@ -595,7 +595,7 @@ class WebAppAPIHandler(BaseHTTPRequestHandler):
                         bat_content = f"""@echo off
 timeout /t 2 /nobreak > NUL
 taskkill /IM "{exe_basename}" /F > NUL 2>&1
-start /wait "" "{dest_file}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+start /wait "" "{dest_file}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /UPDATEPATH="{upath}"
 {launch_cmd}
 del "%~f0"
 """

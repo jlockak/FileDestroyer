@@ -494,7 +494,10 @@ function renderDupeResults(results) {
     statsHeader.innerHTML = `
                 <div>
                     <h3 class="text-lg font-bold text-blue-100">Found ${results.length} Identical Groups</h3>
-                    <p class="text-sm text-blue-300/80">You can safely remove the redundancies to reclaim space.</p>
+                    <p class="text-sm text-blue-300/80 mb-3">You can safely remove the redundancies to reclaim space.</p>
+                    <button id="master-queue-all-btn" class="bg-red-600 hover:bg-red-500 text-white font-bold py-2 px-4 rounded transition shadow text-sm">
+                        Auto-Queue All Redundancies
+                    </button>
                 </div>
                 <div class="text-right">
                     <div class="text-sm text-gray-400">Potential Savings</div>
@@ -502,6 +505,18 @@ function renderDupeResults(results) {
                 </div>
             `;
     container.appendChild(statsHeader);
+
+    // Master Queue All action
+    statsHeader.querySelector('#master-queue-all-btn').onclick = () => {
+        results.forEach(g => {
+            for (let i = 1; i < g.files.length; i++) {
+                addToQueue(g.files[i].id, g.files[i].name, g.files[i].size, g.files[i].path);
+            }
+        });
+        const st = container.scrollTop;
+        renderDupeResults(results);
+        container.scrollTop = st;
+    };
 
     results.forEach((group, index) => {
         const groupEl = document.createElement('div');
@@ -519,39 +534,96 @@ function renderDupeResults(results) {
                     </button>
                 `;
 
-        // Add secure click handler for the batch button
         header.querySelector('.queue-all-btn').onclick = () => {
             for (let i = 1; i < group.files.length; i++) {
                 const file = group.files[i];
                 addToQueue(file.id, file.name, file.size, file.path);
             }
-            closeDupeModal(); // Auto-close to show them in the right pane
+            // Removed closeDupeModal();
+            const st = container.scrollTop;
+            renderDupeResults(results);
+            container.scrollTop = st;
         };
         groupEl.appendChild(header);
 
         const list = document.createElement('div');
         list.className = 'divide-y divide-gray-800/50';
 
-        group.files.forEach((file) => {
+        group.files.forEach((file, fileIndex) => {
+            const isKept = (fileIndex === 0);
+            const isQueued = deleteQueue.has(file.id);
+
             const row = document.createElement('div');
-            row.className = 'p-3 flex justify-between items-center hover:bg-gray-800 transition group/row';
+            row.className = `p-3 flex justify-between items-center transition group/row ${isQueued ? 'bg-gray-800/40 opacity-50' : (isKept ? 'bg-green-900/10' : 'hover:bg-gray-800')}`;
+
+            let actionsHtml = '';
+            if (isKept) {
+                actionsHtml = `<span class="text-xs bg-green-900/50 text-green-400 border border-green-800 px-2 py-1 rounded font-bold">KEPT</span>`;
+            } else if (isQueued) {
+                actionsHtml = `
+                    <button class="queue-single-btn text-xs bg-gray-700 hover:bg-gray-600 text-white px-3 py-1 rounded transition border border-gray-600 mr-2">Unqueue</button>
+                    <span class="text-xs bg-red-900/50 text-red-400 border border-red-800 px-2 py-1 rounded font-bold">QUEUED</span>
+                `;
+            } else {
+                actionsHtml = `
+                    <button class="keep-this-btn opacity-0 group-hover/row:opacity-100 text-xs bg-blue-900/50 hover:bg-blue-700 text-blue-200 px-3 py-1 rounded transition border border-blue-900/50 mr-2">Keep This</button>
+                    <button class="queue-single-btn opacity-0 group-hover/row:opacity-100 text-xs bg-red-900/50 hover:bg-red-700 text-red-200 px-3 py-1 rounded transition border border-red-900/50">Queue</button>
+                `;
+            }
 
             row.innerHTML = `
                         <div class="flex items-center overflow-hidden pr-4">
-                            <svg class="w-4 h-4 text-gray-500 mr-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
-                            <div class="text-sm text-gray-300 truncate font-mono path-text select-all"></div>
+                            <svg class="w-4 h-4 ${isKept ? 'text-green-500' : 'text-gray-500'} mr-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+                            <div class="text-sm ${isKept ? 'text-green-300' : 'text-gray-300'} truncate font-mono path-text select-all ${isQueued ? 'line-through' : ''}"></div>
                         </div>
-                        <button class="queue-single-btn opacity-0 group-hover/row:opacity-100 text-xs bg-red-900/50 hover:bg-red-700 text-red-200 px-3 py-1 rounded transition border border-red-900/50">
-                            Queue
-                        </button>
+                        <div class="flex items-center">
+                            ${actionsHtml}
+                        </div>
                     `;
 
-            // Secure assignments
             row.querySelector('.path-text').textContent = file.path;
             row.querySelector('.path-text').title = file.path;
-            row.querySelector('.queue-single-btn').onclick = () => {
-                addToQueue(file.id, file.name, file.size, file.path);
-            };
+            
+            const qBtn = row.querySelector('.queue-single-btn');
+            if (qBtn) {
+                qBtn.onclick = () => {
+                    if (isQueued) {
+                        removeFromQueue(file.id);
+                    } else {
+                        addToQueue(file.id, file.name, file.size, file.path);
+                    }
+                    const st = container.scrollTop;
+                    renderDupeResults(results);
+                    container.scrollTop = st;
+                };
+            }
+            
+            const kBtn = row.querySelector('.keep-this-btn');
+            if (kBtn) {
+                kBtn.onclick = () => {
+                    // Swap this file to index 0
+                    const currentKeep = group.files[0];
+                    group.files[0] = file;
+                    group.files[fileIndex] = currentKeep;
+                    
+                    if (deleteQueue.has(file.id)) {
+                        removeFromQueue(file.id);
+                    }
+                    
+                    // If any file in this group was queued, assume the user wants the old keep file queued
+                    let groupHasQueued = false;
+                    for (let f of group.files) {
+                        if (deleteQueue.has(f.id)) groupHasQueued = true;
+                    }
+                    if (groupHasQueued) {
+                        addToQueue(currentKeep.id, currentKeep.name, currentKeep.size, currentKeep.path);
+                    }
+
+                    const st = container.scrollTop;
+                    renderDupeResults(results);
+                    container.scrollTop = st;
+                };
+            }
 
             list.appendChild(row);
         });

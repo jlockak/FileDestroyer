@@ -1,7 +1,7 @@
 [Setup]
 ; Application metadata
 AppName=File Destroyer
-AppVersion=1.1.0
+AppVersion=1.1.3
 AppPublisher=Jeremy Laughlin
 AppPublisherURL=info@aklaughlin.com
 
@@ -54,18 +54,23 @@ begin
     // Get the installation directory (where the app was just installed)
     ConfigPath := ExpandConstant('{userappdata}\FileDestroyer\disk_analyzer_config.json');
 
-    // Get the directory where the installer is currently running from (the network share)
-    SourceDir := ExpandConstant('{src}');
+    // Get the directory where the installer is currently running from (the network share), or override via /UPDATEPATH
+    SourceDir := ExpandConstant('{param:UPDATEPATH|' + ExpandConstant('{src}') + '}');
 
     // Escape backslashes for JSON format (e.g. \\server\share becomes \\\\server\\share)
     StringChangeEx(SourceDir, '\', '\\', True);
 
-    // Construct the JSON content
-    JsonContent := '{' + #13#10 +
-                   '  "update_path": "' + SourceDir + '"' + #13#10 +
-                   '}';
+    // Only write the config file if it DOES NOT already exist.
+    // This prevents wiping out the user's saved favorites and update_path during an auto-update.
+    if not FileExists(ConfigPath) then
+    begin
+      // Construct the JSON content
+      JsonContent := '{' + #13#10 +
+                     '  "update_path": "' + SourceDir + '"' + #13#10 +
+                     '}';
 
-    // Write the JSON string to disk_analyzer_config.json
-    SaveStringToFile(ConfigPath, JsonContent, False);
+      // Write the JSON string to disk_analyzer_config.json
+      SaveStringToFile(ConfigPath, JsonContent, False);
+    end;
   end;
 end;

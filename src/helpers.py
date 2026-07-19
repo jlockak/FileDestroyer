@@ -1,8 +1,8 @@
 """
 Utility module containing common helper functions.
 
-This module provides functions for path resolution (especially crucial when 
-handling PyInstaller's temporary `_MEIPASS` directory), data transformation 
+This module provides functions for path resolution (especially crucial when
+handling PyInstaller's temporary `_MEIPASS` directory), data transformation
 for frontend chart rendering, and native OS file dialog interactions.
 """
 
@@ -17,12 +17,11 @@ try:
 except ImportError:
     PYWEBVIEW_AVAILABLE = False
 
-def get_asset_path(relative_path):
 def get_asset_path(relative_path: str) -> str:
     """
     Resolves the absolute path to a bundled resource (HTML, CSS, JS, images).
 
-    When PyInstaller bundles the application into a single executable, it extracts 
+    When PyInstaller bundles the application into a single executable, it extracts
     the bundled files to a temporary folder located at `sys._MEIPASS` at runtime.
     This function intelligently switches between the local source directory (for development)
     and the `_MEIPASS` directory (for production).
@@ -43,11 +42,11 @@ def get_asset_path(relative_path: str) -> str:
 
 def get_chart_data(node, current_depth: int = 0, max_depth: int = 2) -> dict:
     """
-    Recursively transforms a TreeNode hierarchy into a nested JSON structure 
+    Recursively transforms a TreeNode hierarchy into a nested JSON structure
     optimized for rendering the ECharts Sunburst/Treemap visualization.
 
-    To keep the frontend responsive and uncluttered, it aggregates tiny files/folders 
-    (under a 1.5% size threshold) into an "Other" category and truncates the tree 
+    To keep the frontend responsive and uncluttered, it aggregates tiny files/folders
+    (under a 1.5% size threshold) into an "Other" category and truncates the tree
     beyond a maximum depth.
 
     Args:
@@ -88,7 +87,7 @@ def get_chart_data(node, current_depth: int = 0, max_depth: int = 2) -> dict:
 def get_native_directory() -> str:
     """
     Opens a native OS folder selection dialog and returns the selected path.
-    
+
     This function gracefully handles three distinct environments:
     1. PyWebView Native Window: Uses the built-in PyWebView dialog API.
     2. macOS Browser Fallback: Uses AppleScript to spawn a native Finder dialog.

@@ -2,11 +2,11 @@
 Entry point for the FileDestroyer application.
 
 This module initializes the application by starting a local HTTP server in a background thread
-and launching the frontend UI using PyWebView. If PyWebView is not installed, it gracefully 
+and launching the frontend UI using PyWebView. If PyWebView is not installed, it gracefully
 falls back to opening the application in the user's default web browser.
 
 The architecture ensures that the Python backend (HTTP server) runs completely offline
-and handles all filesystem operations, while the frontend UI communicates with it 
+and handles all filesystem operations, while the frontend UI communicates with it
 via REST API endpoints.
 """
 
@@ -18,7 +18,7 @@ import time
 import socket
 import webbrowser
 from http.server import HTTPServer
-from src import WebAppAPIHandler, helpers, WindowAPI
+from src import web_app_api_handler, helpers, window_api
 
 # -------------------------------------------------------------------------
 # Orphaned Executable Cleanup
@@ -27,7 +27,7 @@ from src import WebAppAPIHandler, helpers, WindowAPI
 # its current running executable to "*_old.exe" so the new executable can take its place.
 # We attempt to clean up any left-over "_old.exe" files on startup.
 try:
-    # Determine the directory where the application is running. 
+    # Determine the directory where the application is running.
     # 'sys.frozen' is set by PyInstaller when running as a compiled binary.
     exe_dir = os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else os.getcwd()
     old_exes = glob.glob(os.path.join(exe_dir, "*_old.exe"))
@@ -37,7 +37,7 @@ try:
         except OSError:
             # The old executable might still be running/locked briefly, so we silently ignore failures.
             pass
-except Exception as e:
+except (socket.error, OSError) as e:
     print(f"[BACKEND] Cleanup error: {e}")
 
 # -------------------------------------------------------------------------
@@ -55,8 +55,8 @@ except ImportError:
 def find_free_port() -> int:
     """
     Finds and returns an available, unprivileged network port on the local machine.
-    
-    This ensures that the local HTTP server can always start, even if a default 
+
+    This ensures that the local HTTP server can always start, even if a default
     port (like 8080) is already in use by another application.
 
     Returns:
@@ -72,7 +72,7 @@ def find_free_port() -> int:
 def main():
     """
     Main application loop.
-    
+
     Responsibilities:
     1. Discovers a free local port.
     2. Starts the WebAppAPIHandler HTTP server on a background daemon thread.
@@ -82,11 +82,11 @@ def main():
     print("\n--- File Destroyer (Airgapped / Offline Edition) ---")
 
     port = find_free_port()
-    
-    # Initialize the custom request handler for our REST API and static files
-    server = HTTPServer(('localhost', port), WebAppAPIHandler.WebAppAPIHandler)
 
-    # Run the server in a background daemon thread. 
+    # Initialize the custom request handler for our REST API and static files
+    server = HTTPServer(('localhost', port), web_app_api_handler.WebAppAPIHandler)
+
+    # Run the server in a background daemon thread.
     # A daemon thread will automatically be killed when the main thread exits.
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
@@ -100,7 +100,7 @@ def main():
         icon_path = helpers.get_asset_path(os.path.join('static', 'images', 'icon.ico'))
 
         # Instantiate the JS-to-Python bridge object
-        window_api = WindowAPI.WindowAPI()
+        win_api = window_api.WindowAPI()
 
         # Create a borderless (frameless) native window utilizing the OS's built-in web engine
         # (e.g., WebView2 on Windows, WebKit on macOS).
@@ -112,7 +112,7 @@ def main():
             background_color='#030712', # Matches the dark mode background in tailwind
             frameless=True,             # Hide default OS titlebar for custom styling
             easy_drag=False,            # Disable default dragging (handled by custom titlebar)
-            js_api=window_api           # Expose WindowAPI methods to JavaScript frontend
+            js_api=win_api              # Expose WindowAPI methods to JavaScript frontend
         )
 
         # Launch the application event loop (this call blocks until the window is closed)
@@ -126,7 +126,7 @@ def main():
         print("Tip: Run 'pip install pywebview' for a native app experience.")
         webbrowser.open(app_url)
         print("[BACKEND] Web Engine running. Close terminal or press Ctrl+C to exit.")
-        
+
         # Keep the main thread alive so the background daemon thread continues to serve requests
         try:
             while True:

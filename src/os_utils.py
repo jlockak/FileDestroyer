@@ -164,7 +164,7 @@ del "%~f0"
             bat_file.write(bat_content)
 
         logger.info("Running installer update batch script: %s", bat_path)
-        subprocess.Popen(["cmd.exe", "/c", bat_path], creationflags=0x00000008)
+        subprocess.Popen(["cmd.exe", "/c", bat_path], creationflags=0x08000000)
     else:
         # Mac/Linux best effort script
         launch_cmd = f'"{current_exe}"' if getattr(sys, "frozen", False) else f'"{current_exe}" "{os.path.abspath(sys.argv[0])}"'
@@ -184,60 +184,7 @@ rm -- "$0"
         subprocess.Popen(["bash", sh_path], start_new_session=True)
     os._exit(0)
 
-def apply_executable_update(dest_file: str, temp_dir: str):
-    """Applies an executable based update, handling OS-specific script generation."""
-    if not getattr(sys, "frozen", False):
-        logger.error("Not running as frozen executable.")
-        return
 
-    current_exe = sys.executable
-    exe_basename = os.path.basename(current_exe)
-    
-    if is_windows():
-        old_exe = current_exe.replace(".exe", "_old.exe")
-        if os.path.exists(old_exe):
-            try:
-                os.remove(old_exe)
-            except OSError:
-                pass
-
-        os.rename(current_exe, old_exe)
-        shutil.copy2(dest_file, current_exe)
-
-        bat_path = os.path.join(temp_dir, "update_executable.bat")
-        old_basename = os.path.basename(old_exe)
-        bat_content = f"""@echo off
-timeout /t 2 /nobreak > NUL
-taskkill /IM "{exe_basename}" /F > NUL 2>&1
-taskkill /IM "{old_basename}" /F > NUL 2>&1
-del "{old_exe}" > NUL 2>&1
-explorer.exe "{current_exe}"
-del "%~f0"
-"""
-        with open(bat_path, "w", encoding="utf-8") as bat_file:
-            bat_file.write(bat_content)
-
-        logger.info("Running executable update batch script: %s", bat_path)
-        subprocess.Popen(["cmd.exe", "/c", bat_path], creationflags=0x00000008)
-    else:
-        # On POSIX we can just unlink the old executable and copy the new one over
-        os.unlink(current_exe)
-        shutil.copy2(dest_file, current_exe)
-        os.chmod(current_exe, 0o755)
-        
-        sh_path = os.path.join(temp_dir, "update_executable.sh")
-        sh_content = f"""#!/bin/bash
-sleep 2
-pkill -f "{exe_basename}"
-"{current_exe}" &
-rm -- "$0"
-"""
-        with open(sh_path, "w", encoding="utf-8") as sh_file:
-            sh_file.write(sh_content)
-        os.chmod(sh_path, 0o755)
-        logger.info("Running executable update shell script: %s", sh_path)
-        subprocess.Popen(["bash", sh_path], start_new_session=True)
-    os._exit(0)
 
 def apply_folder_update(dest_file: str, temp_dir: str):
     """Applies a folder based update, handling OS-specific script generation."""
@@ -247,18 +194,20 @@ def apply_folder_update(dest_file: str, temp_dir: str):
     with zipfile.ZipFile(dest_file, "r") as zip_ref:
         zip_ref.extractall(extract_dir)
 
-    current_dir = os.getcwd()
+    current_dir = os.path.dirname(os.path.abspath(sys.argv[0]))
 
     if is_windows():
         bat_path = os.path.join(temp_dir, "update_filedestroyer.bat")
+        bat_log = os.path.join(temp_dir, "update_bat.log")
         bat_content = f"""@echo off
 timeout /t 2 /nobreak > nul
-xcopy /s /y /e "{extract_dir}\\*" "{current_dir}\\"
+echo Starting copy to {current_dir} > "{bat_log}"
+xcopy /s /y /e /r /c "{extract_dir}\\*" "{current_dir}\\" >> "{bat_log}" 2>&1
 cd /d "{current_dir}"
-if exist run.bat (
-    start run.bat
+if exist FileDestroyer.exe (
+    start "" "FileDestroyer.exe"
 ) else (
-    start python main.py
+    start pythonw main.py
 )
 del "%~f0"
 """
@@ -266,15 +215,15 @@ del "%~f0"
             bat_file.write(bat_content)
 
         logger.info("Running folder update batch script: %s", bat_path)
-        subprocess.Popen(["cmd.exe", "/c", bat_path], creationflags=0x00000008)
+        subprocess.Popen(["cmd.exe", "/c", bat_path], creationflags=0x08000000)
     else:
         sh_path = os.path.join(temp_dir, "update_filedestroyer.sh")
         sh_content = f"""#!/bin/bash
 sleep 2
 cp -af "{extract_dir}/." "{current_dir}/"
 cd "{current_dir}"
-if [ -f "./run.sh" ]; then
-    ./run.sh &
+if [ -f "./FileDestroyer" ]; then
+    ./FileDestroyer &
 else
     python3 main.py &
 fi

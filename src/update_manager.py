@@ -117,11 +117,7 @@ class UpdateManager:
                 self.state = "installing"
                 self.message = "Installing the update..."
                 os_utils.apply_installer_update(dest_file, temp_dir, upath)
-            elif update_type == "executable":
-                self.state = "installing"
-                self.message = "Installing the update..."
-                os_utils.apply_executable_update(dest_file, temp_dir)
-            elif update_type == "folder":
+            elif update_type == "folder" or update_type == "zip":
                 self.state = "installing"
                 self.message = "Installing the update..."
                 os_utils.apply_folder_update(dest_file, temp_dir)

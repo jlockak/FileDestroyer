@@ -1,0 +1,57 @@
+import os
+import subprocess
+
+cs_code = """
+using System;
+using System.Diagnostics;
+using System.IO;
+
+namespace Launcher {
+    class Program {
+        static void Main(string[] args) {
+            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            
+            string pythonPath = Path.Combine(baseDir, ".venv", "Scripts", "pythonw.exe");
+            if (!File.Exists(pythonPath)) {
+                pythonPath = "pythonw.exe";
+            }
+            
+            string mainPath = Path.Combine(baseDir, "main.py");
+            
+            ProcessStartInfo startInfo = new ProcessStartInfo();
+            startInfo.FileName = pythonPath;
+            startInfo.Arguments = "\\"" + mainPath + "\\"";
+            startInfo.UseShellExecute = false;
+            startInfo.CreateNoWindow = true;
+            
+            try {
+                Process.Start(startInfo);
+            } catch (Exception ex) {
+                // Ignore
+            }
+        }
+    }
+}
+"""
+
+with open("launcher.cs", "w", encoding="utf-8") as f:
+    f.write(cs_code)
+
+csc_path = r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+icon_path = r"static\images\icon.ico"
+out_path = "FileDestroyer.exe"
+
+cmd = [csc_path, "/target:winexe", f"/win32icon:{icon_path}", f"/out:{out_path}", "launcher.cs"]
+
+print("Compiling...")
+result = subprocess.run(cmd, capture_output=True, text=True)
+
+if result.returncode == 0:
+    print("Success! FileDestroyer.exe created.")
+else:
+    print("Error:")
+    print(result.stdout)
+    print(result.stderr)
+
+if os.path.exists("launcher.cs"):
+    os.remove("launcher.cs")

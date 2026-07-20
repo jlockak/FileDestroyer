@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 
 from flask import Flask, request, jsonify, render_template
 
-from src import disk_scanner, duplicate_finder, update_manager, os_utils
+from src import disk_scanner, duplicate_finder, update_manager, os_utils, empty_dir_scanner
 from src import helpers
 from src import version
 
@@ -38,9 +38,11 @@ APPDATA = os.environ.get("APPDATA", os.path.expanduser("~"))
 CONFIG_DIR = os.path.join(APPDATA, "FileDestroyer")
 os.makedirs(CONFIG_DIR, exist_ok=True)
 CONFIG_FILE = os.path.join(CONFIG_DIR, "disk_analyzer_config.json")
+# Initialize our background worker engines
 SCANNER = disk_scanner.DiskScanner()
 DUPE_FINDER = duplicate_finder.DuplicateFinder(SCANNER)
 UPDATE_MANAGER = update_manager.UpdateManager(CONFIG_FILE)
+EMPTY_DIR_SCANNER = empty_dir_scanner.EmptyDirScanner()
 
 template_dir = helpers.get_asset_path(os.path.join("static", "templates"))
 static_dir = helpers.get_asset_path("static")
@@ -127,6 +129,7 @@ def handle_api_status():
         "is_scanning": SCANNER.is_scanning,
         "scanned_count": SCANNER.scanned_count,
         "root_id": str(id(SCANNER.root_node)) if SCANNER.root_node else None,
+        "categories": dict(SCANNER.file_categories),
     }
     return jsonify(data)
 
@@ -256,6 +259,38 @@ def handle_post_dupes_start():
 def handle_post_cancel_scan():
     """Signals the background scanner to abort prematurely."""
     SCANNER.cancel_scan()
+    return jsonify({"status": "cancelled"})
+
+
+@app.route("/api/empty_dirs/start", methods=["POST"])
+def handle_post_empty_dirs_start():
+    """Triggers the background empty directory scan."""
+    data = request.get_json() if request.is_json else {}
+    path = data.get("path")
+    if not path:
+        path = helpers.get_native_directory()
+    
+    if path and os.path.exists(path):
+        EMPTY_DIR_SCANNER.start(path)
+        return jsonify({"status": "scanning", "path": path})
+    return jsonify({"error": "Invalid path"}), 400
+
+
+@app.route("/api/empty_dirs/status", methods=["GET"])
+def handle_get_empty_dirs_status():
+    """Gets the status of the empty directory scan."""
+    with EMPTY_DIR_SCANNER.lock:
+        return jsonify({
+            "is_scanning": EMPTY_DIR_SCANNER.is_scanning,
+            "scanned_count": EMPTY_DIR_SCANNER.scanned_count,
+            "results": EMPTY_DIR_SCANNER.results
+        })
+
+
+@app.route("/api/empty_dirs/cancel", methods=["POST"])
+def handle_post_empty_dirs_cancel():
+    """Cancels the empty directory scan."""
+    EMPTY_DIR_SCANNER.cancel()
     return jsonify({"status": "cancelled"})
 
 

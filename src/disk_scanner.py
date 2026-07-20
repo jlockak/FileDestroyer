@@ -44,6 +44,32 @@ class DiskScanner:
         self.nodes_map = {}
         self.lock = threading.Lock()
         self.cancel_requested = False
+        self.file_categories = {
+            "Video": 0,
+            "Audio": 0,
+            "Image": 0,
+            "Document": 0,
+            "Archive": 0,
+            "Executable": 0,
+            "Code": 0,
+            "Other": 0,
+        }
+        self.EXT_MAP = {
+            # Video
+            ".mp4": "Video", ".mkv": "Video", ".avi": "Video", ".mov": "Video", ".wmv": "Video", ".flv": "Video", ".webm": "Video",
+            # Audio
+            ".mp3": "Audio", ".wav": "Audio", ".flac": "Audio", ".aac": "Audio", ".ogg": "Audio", ".m4a": "Audio",
+            # Image
+            ".jpg": "Image", ".jpeg": "Image", ".png": "Image", ".gif": "Image", ".bmp": "Image", ".webp": "Image", ".svg": "Image", ".tiff": "Image",
+            # Document
+            ".pdf": "Document", ".doc": "Document", ".docx": "Document", ".xls": "Document", ".xlsx": "Document", ".ppt": "Document", ".pptx": "Document", ".txt": "Document", ".csv": "Document", ".rtf": "Document",
+            # Archive
+            ".zip": "Archive", ".rar": "Archive", ".7z": "Archive", ".tar": "Archive", ".gz": "Archive", ".bz2": "Archive", ".iso": "Archive",
+            # Executable
+            ".exe": "Executable", ".msi": "Executable", ".apk": "Executable", ".app": "Executable", ".dmg": "Executable", ".pkg": "Executable", ".deb": "Executable", ".rpm": "Executable", ".sh": "Executable", ".bat": "Executable",
+            # Code
+            ".py": "Code", ".js": "Code", ".ts": "Code", ".html": "Code", ".css": "Code", ".json": "Code", ".xml": "Code", ".c": "Code", ".cpp": "Code", ".h": "Code", ".java": "Code", ".cs": "Code", ".php": "Code", ".rb": "Code", ".go": "Code", ".rs": "Code", ".swift": "Code"
+        }
 
     def start_scan(self, start_path: str):
         """
@@ -60,6 +86,8 @@ class DiskScanner:
             self.nodes_map[str(id(self.root_node))] = self.root_node
             self.is_scanning = True
             self.cancel_requested = False
+            for k in self.file_categories:
+                self.file_categories[k] = 0
 
         # Start the BFS traversal in a daemon thread so it dies if the main program exits
         threading.Thread(
@@ -133,6 +161,12 @@ class DiskScanner:
 
                             # Recursively propagate the file size up the directory tree
                             child.add_size(actual_size)
+                            
+                            # Track categories
+                            ext = os.path.splitext(entry.name)[1].lower()
+                            category = self.EXT_MAP.get(ext, "Other")
+                            with self.lock:
+                                self.file_categories[category] += actual_size
 
                     except (PermissionError, OSError):
                         # Silently ignore files we don't have permission to read

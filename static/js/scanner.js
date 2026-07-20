@@ -65,6 +65,10 @@ function startPolling() {
         if (!status) return;
 
         statusText.innerText = `Scanned ${status.scanned_count} files...`;
+        
+        if (status.categories) {
+            latestCategories = status.categories;
+        }
 
         // Update the live visualization if data is available
         if (status.root_id && !currentNodeId) {
@@ -89,6 +93,8 @@ function startPolling() {
             // Restore the toolbar state
             document.getElementById('btn-scan').classList.remove('hidden');
             document.getElementById('btn-cancel').classList.add('hidden');
+            document.getElementById('btn-file-types').disabled = false;
+            document.getElementById('btn-empty-dirs').disabled = false;
         }
     }, 1500); // Polling interval set to 1.5 seconds for a balance of responsiveness and low overhead
 }

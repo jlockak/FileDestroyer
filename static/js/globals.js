@@ -23,6 +23,18 @@ let pollInterval = null;
 let dupePollInterval = null;
 
 /**
+ * Stores the latest file category data from the scan.
+ * @type {Object|null}
+ */
+let latestCategories = null;
+
+/**
+ * Interval ID for polling empty directories status.
+ * @type {number|null}
+ */
+let emptyDirsPollInterval = null;
+
+/**
  * The unique identifier of the directory node currently being viewed.
  * @type {string|null}
  */

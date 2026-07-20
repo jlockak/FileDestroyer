@@ -17,6 +17,8 @@
             </div>
 
             <button id="theme-toggle" onclick="toggleTheme()" class="pywebview-no-drag p-2 rounded-lg text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors mr-2" title="Toggle Light/Dark Mode"></button>
+            <button id="btn-file-types" onclick="openFileTypesModal()" disabled class="pywebview-no-drag bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 disabled:opacity-50 px-4 py-2 rounded-lg text-sm transition-all border border-gray-200 dark:border-gray-700">File Types</button>
+            <button id="btn-empty-dirs" onclick="openEmptyDirsModal()" disabled class="pywebview-no-drag bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 disabled:opacity-50 px-4 py-2 rounded-lg text-sm transition-all border border-gray-200 dark:border-gray-700">Empty Folders</button>
             <button id="btn-dupes" onclick="openDupeModal()" disabled class="pywebview-no-drag bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 disabled:opacity-50 px-4 py-2 rounded-lg text-sm transition-all border border-gray-200 dark:border-gray-700">Find Duplicates</button>
             <button id="btn-cancel" onclick="cancelScan()" class="pywebview-no-drag hidden bg-red-600 px-5 py-2 rounded-lg text-sm text-white hover:bg-red-500">Cancel</button>
             <button id="btn-scan" onclick="requestScan()" class="pywebview-no-drag bg-blue-600 px-5 py-2 rounded-lg text-sm text-white hover:bg-blue-500">Select Directory</button>

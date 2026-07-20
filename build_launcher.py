@@ -5,6 +5,13 @@ cs_code = """
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Reflection;
+
+[assembly: AssemblyTitle("File Destroyer")]
+[assembly: AssemblyProduct("File Destroyer")]
+[assembly: AssemblyDescription("File Destroyer Offline Edition")]
+[assembly: AssemblyCompany("Jeremy Laughlin")]
+[assembly: AssemblyFileVersion("1.1.24.0")]
 
 namespace Launcher {
     class Program {
@@ -21,6 +28,7 @@ namespace Launcher {
             ProcessStartInfo startInfo = new ProcessStartInfo();
             startInfo.FileName = pythonPath;
             startInfo.Arguments = "\\"" + mainPath + "\\"";
+            startInfo.WorkingDirectory = baseDir;
             startInfo.UseShellExecute = false;
             startInfo.CreateNoWindow = true;
             

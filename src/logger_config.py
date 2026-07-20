@@ -1,5 +1,9 @@
 """
-Centralized logging configuration for FileDestroyer.
+Centralized logging configuration for File Destroyer.
+
+Sets up a dual-output logging system that streams logs to standard output
+during development and securely writes to a size-rotated log file (`app.log`)
+in the user's AppData directory for production diagnostics.
 """
 
 import os

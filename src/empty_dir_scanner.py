@@ -1,5 +1,9 @@
 """
-Module for locating empty directories.
+Module for rapidly locating empty directories across the filesystem.
+
+Provides the `EmptyDirScanner` class, which uses multithreading to quickly
+scan the filesystem and flag directories that contain no files or subdirectories,
+allowing users to clean up residual folder clutter.
 """
 
 import os

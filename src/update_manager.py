@@ -1,5 +1,10 @@
 """
-Module for managing application updates.
+Module for orchestrating the application's self-update lifecycle.
+
+Handles the complex, multi-stage update process which includes querying the remote
+release server, downloading the update payload securely, extracting the payload,
+and spawning OS-specific batch scripts to overwrite the running application
+before automatically restarting it.
 """
 
 import os

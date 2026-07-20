@@ -1,3 +1,12 @@
+"""
+Build script for the Custom Native C# Setup Installer.
+
+This script automates the creation of a zero-dependency Native Windows Installer.
+It compresses the application payload, dynamically generates a C# WinForms installer UI,
+embeds the payload as a compiled resource, and invokes `csc.exe` to produce the final `.exe`.
+The generated installer natively extracts the payload via PowerShell and creates shortcuts.
+"""
+
 import os
 import subprocess
 import shutil

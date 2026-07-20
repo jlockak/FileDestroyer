@@ -1,9 +1,9 @@
 """
 Utility module containing common helper functions.
 
-This module provides functions for path resolution (especially crucial when
-handling PyInstaller's temporary `_MEIPASS` directory), data transformation
-for frontend chart rendering, and native OS file dialog interactions.
+This module provides functions for path resolution (crucial when
+handling dynamically loaded static assets in production vs development), 
+data transformation for frontend chart rendering, and native OS file dialog interactions.
 """
 
 import sys

@@ -1,3 +1,11 @@
+"""
+Build script for compiling the Native C# Launcher.
+
+This script generates a small, lightweight C# executable (`FileDestroyer.exe`) that
+silently launches the Python backend in the background without spawning a console window.
+It explicitly sets the working directory to ensure relative paths resolve correctly.
+"""
+
 import os
 import subprocess
 

@@ -24,6 +24,17 @@ namespace Installer {
         private Label statusLabel;
         
         public InstallerForm() {
+            try {
+                this.Icon = new Icon(Assembly.GetExecutingAssembly().GetManifestResourceStream("AppIcon"));
+            } catch { }
+            
+            Label title = new Label();
+            title.Text = "File Destroyer Installation";
+            title.Font = new Font("Segoe UI", 14, FontStyle.Bold);
+            title.Location = new Point(20, 10);
+            title.Size = new Size(340, 30);
+            this.Controls.Add(title);
+
             this.Text = "File Destroyer Setup";
             this.Size = new Size(400, 150);
             this.StartPosition = FormStartPosition.CenterScreen;
@@ -33,13 +44,13 @@ namespace Installer {
             
             statusLabel = new Label();
             statusLabel.Text = "Initializing...";
-            statusLabel.Location = new Point(20, 20);
+            statusLabel.Location = new Point(20, 45);
             statusLabel.Size = new Size(340, 20);
             this.Controls.Add(statusLabel);
             
             progressBar = new ProgressBar();
             progressBar.Style = ProgressBarStyle.Marquee;
-            progressBar.Location = new Point(20, 50);
+            progressBar.Location = new Point(20, 70);
             progressBar.Size = new Size(340, 30);
             this.Controls.Add(progressBar);
             
@@ -69,7 +80,7 @@ namespace Installer {
                     Directory.CreateDirectory(installDir);
                 }
                 
-                UpdateStatus("Extracting files (this may take a minute)...");
+                UpdateStatus("Extracting files...");
                 string tempZip = Path.Combine(Path.GetTempPath(), "payload_" + Guid.NewGuid().ToString() + ".zip");
                 
                 using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Payload")) {
@@ -80,10 +91,31 @@ namespace Installer {
                 
                 Process p = new Process();
                 p.StartInfo.FileName = "powershell.exe";
-                p.StartInfo.Arguments = string.Format("-NoProfile -ExecutionPolicy Bypass -Command \"Expand-Archive -Path '{0}' -DestinationPath '{1}' -Force\"", tempZip, installDir);
+                p.StartInfo.Arguments = string.Format("-NoProfile -ExecutionPolicy Bypass -Command \"Expand-Archive -Path '{0}' -DestinationPath '{1}' -Force -Verbose 4>&1\"", tempZip, installDir);
                 p.StartInfo.WindowStyle = ProcessWindowStyle.Hidden;
                 p.StartInfo.CreateNoWindow = true;
+                p.StartInfo.UseShellExecute = false;
+                p.StartInfo.RedirectStandardOutput = true;
+                
+                p.OutputDataReceived += new DataReceivedEventHandler((sender, e) => {
+                    if (!string.IsNullOrEmpty(e.Data)) {
+                        string line = e.Data;
+                        if (line.Contains("VERBOSE: Created '")) {
+                            int start = line.IndexOf("'") + 1;
+                            int end = line.LastIndexOf("'");
+                            if (start > 0 && end > start) {
+                                string extractedPath = line.Substring(start, end - start);
+                                string fileName = Path.GetFileName(extractedPath);
+                                if (!string.IsNullOrEmpty(fileName)) {
+                                    UpdateStatus("Extracting: " + fileName);
+                                }
+                            }
+                        }
+                    }
+                });
+                
                 p.Start();
+                p.BeginOutputReadLine();
                 p.WaitForExit();
                 
                 try { File.Delete(tempZip); } catch { }
@@ -208,13 +240,14 @@ def main():
     import zipfile
     with zipfile.ZipFile(payload_path, 'w', zipfile.ZIP_DEFLATED) as zf:
         for item in ["FileDestroyer.exe", "main.py", "src", "static", ".venv"]:
-            if os.path.isfile(item):
-                zf.write(item, item.replace("\\", "/"))
-            elif os.path.isdir(item):
-                for root, dirs, files in os.walk(item):
-                    for file in files:
-                        filepath = os.path.join(root, file)
-                        zf.write(filepath, filepath.replace("\\", "/"))
+            if os.path.exists(item):
+                if os.path.isfile(item):
+                    zf.write(item, item.replace("\\", "/"))
+                elif os.path.isdir(item):
+                    for root, dirs, files in os.walk(item):
+                        for file in files:
+                            filepath = os.path.join(root, file)
+                            zf.write(filepath, filepath.replace("\\", "/"))
     
     print("2. Compiling C# Installer...")
     csc_path = r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
@@ -226,10 +259,11 @@ def main():
         "/target:winexe",
         "/out:" + out_exe,
         "/win32icon:" + icon_path,
+        "/resource:" + icon_path + ",AppIcon",
+        "/resource:" + payload_path + ",Payload",
         "/reference:System.dll",
         "/reference:System.Windows.Forms.dll",
         "/reference:System.Drawing.dll",
-        "/resource:" + payload_path + ",Payload",
         cs_path
     ]
     

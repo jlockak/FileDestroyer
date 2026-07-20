@@ -27,7 +27,7 @@ class UpdateManager:
 
     def get_state(self):
         """Returns the current state and message."""
-        return {"state": self.state, "message": self.message}
+        return {"state": self.state, "message": self.message, "dest_file": getattr(self, "dest_file", None)}
 
     def start_update(self):
         """Initiates the background update process."""
@@ -117,10 +117,14 @@ class UpdateManager:
                 self.state = "installing"
                 self.message = "Installing the update..."
                 os_utils.apply_installer_update(dest_file, temp_dir, upath)
-            elif update_type == "folder" or update_type == "zip":
+            elif update_type == "zip_major":
                 self.state = "installing"
-                self.message = "Installing the update..."
-                os_utils.apply_folder_update(dest_file, temp_dir)
+                self.message = "Applying major zip update..."
+                os_utils.apply_zip_major_update(dest_file, temp_dir)
+            elif update_type == "folder" or update_type == "zip":
+                self.dest_file = dest_file
+                self.state = "ready_for_live_update"
+                self.message = "Applying live update..."
         except OSError as e:
             logger.error("Update failed: %s", e)
             self.state = "error"

@@ -51,8 +51,45 @@ async function checkUpdate() {
         const banner = document.getElementById('update-banner');
         if (banner) {
             banner.classList.remove('hidden');
-            document.getElementById('update-version-text').innerText = `Version ${res.latest_version} is available.`;
+            let msg = `Version ${res.latest_version} is available.`;
+            if (res.update_type === 'zip') {
+                msg = `Version ${res.latest_version} Available (Live Update)`;
+            } else if (res.update_type === 'installer') {
+                msg = `Version ${res.latest_version} Available (Restart Required)`;
+            }
+            document.getElementById('update-version-text').innerText = msg;
         }
+    }
+    return res;
+}
+
+/**
+ * Manually checks for updates from the UI.
+ */
+async function checkForUpdatesNow() {
+    const btn = document.getElementById('btn-check-updates');
+    const icon = document.getElementById('icon-check-updates');
+    if (btn) btn.disabled = true;
+    if (icon) icon.classList.add('fa-spin');
+    
+    try {
+        const res = await checkUpdate();
+        if (res && !res.update_available) {
+            const statusEl = document.getElementById('settings-latest-status');
+            if (statusEl) {
+                statusEl.classList.remove('hidden');
+                setTimeout(() => {
+                    statusEl.classList.add('hidden');
+                }, 3000);
+            }
+        } else if (res && res.update_available) {
+            closeSettings();
+        }
+    } finally {
+        setTimeout(() => {
+            if (btn) btn.disabled = false;
+            if (icon) icon.classList.remove('fa-spin');
+        }, 500);
     }
 }
 
@@ -142,6 +179,37 @@ async function applyUpdate() {
                 setTimeout(() => {
                     window.location.reload();
                 }, 4000);
+                
+            // Step 4: Live Update
+            } else if (res.state === 'ready_for_live_update') {
+                document.getElementById('update-step-downloading').classList.remove('opacity-50');
+                document.getElementById('update-step-installing').classList.remove('opacity-50');
+                document.getElementById('update-step-restarting').classList.remove('opacity-50');
+                setIcon('icon-downloading', checkHtml, doneClass);
+                setIcon('icon-installing', checkHtml, doneClass);
+                setIcon('icon-restarting', spinnerHtml, activeClass);
+                
+                clearInterval(pollIntervalLocal);
+                
+                if (window.pywebview && window.pywebview.api) {
+                    try {
+                        const result = await window.pywebview.api.apply_live_update(res.dest_file);
+                        if (result && result.success) {
+                            setTimeout(() => {
+                                window.location.reload(true);
+                            }, 500);
+                        } else {
+                            // Show the explicit python error in the UI
+                            document.getElementById('update-error-container').classList.remove('hidden');
+                            document.getElementById('update-error-message').innerText = result ? result.error : "Unknown error in apply_live_update";
+                            setIcon('icon-restarting', '<i class="fas fa-times text-sm"></i>', 'bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400');
+                        }
+                    } catch (err) {
+                        document.getElementById('update-error-container').classList.remove('hidden');
+                        document.getElementById('update-error-message').innerText = "Bridge Error: " + err;
+                        setIcon('icon-restarting', '<i class="fas fa-times text-sm"></i>', 'bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400');
+                    }
+                }
             }
         } catch (e) {
             // The server might temporarily drop requests while it is aggressively restarting itself.
@@ -176,6 +244,10 @@ document.addEventListener('DOMContentLoaded', () => {
     initChart();
     initDragAndDrop();
     loadDrives(); // Fetch initial dashboard statistics
+    checkUpdate(); // Check for available updates on boot
+    
+    // Set up a recurring heartbeat to check for updates every 5 minutes
+    setInterval(checkUpdate, 5 * 60 * 1000);
 
     // 3. Platform-Specific UI Morphing (macOS Chameleon Headers)
     const isMac = navigator.userAgent.toLowerCase().includes('mac');

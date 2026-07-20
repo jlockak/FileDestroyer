@@ -17,12 +17,26 @@ import threading
 import time
 import socket
 import webbrowser
-from werkzeug.serving import make_server
-from src import web_app_api_handler, helpers, window_api
+from src import helpers, window_api
 import logging
 from src import logger_config
+import subprocess
+import ctypes
 
 logger = logging.getLogger(__name__)
+
+# -------------------------------------------------------------------------
+# Set AppUserModelID for Windows Taskbar Icon Grouping
+# -------------------------------------------------------------------------
+# By setting an explicit AppUserModelID, Windows knows this process belongs
+# to our application rather than generic Python, allowing it to use our
+# custom icon and group correctly in the taskbar when pinned.
+try:
+    if sys.platform == 'win32':
+        myappid = 'jlaughlin.filedestroyer.app.1' # Arbitrary unique ID
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(myappid)
+except Exception as e:
+    logger.warning("Could not set AppUserModelID: %s", e)
 
 # -------------------------------------------------------------------------
 # Orphaned Executable Cleanup
@@ -88,15 +102,21 @@ def main():
 
     port = find_free_port()
 
-    # Initialize the Flask app via Werkzeug's make_server
-    server = make_server('localhost', port, web_app_api_handler.app)
+    # Spawn the backend server as a separate process
+    backend_proc = subprocess.Popen([sys.executable, "-m", "src.backend_server", str(port)])
 
-    # Run the server in a background daemon thread.
-    # A daemon thread will automatically be killed when the main thread exits.
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-
-    app_url = f"http://localhost:{port}"
-    logger.info("Backend Server running securely on %s", app_url)
+    app_url = f"http://127.0.0.1:{port}"
+    logger.info("Backend Server spawned securely on %s", app_url)
+    
+    # Wait for the backend to come online
+    import urllib.request
+    import urllib.error
+    for _ in range(50):
+        try:
+            urllib.request.urlopen(app_url, timeout=0.5)
+            break
+        except urllib.error.URLError:
+            time.sleep(0.1)
 
     if PYWEBVIEW_AVAILABLE:
         logger.info("Launching native window via PyWebView...")
@@ -106,6 +126,7 @@ def main():
 
         # Instantiate the JS-to-Python bridge object
         win_api = window_api.WindowAPI()
+        win_api.set_backend_info(backend_proc, port)
 
         # Create a borderless (frameless) native window utilizing the OS's built-in web engine
         # (e.g., WebView2 on Windows, WebKit on macOS).
@@ -141,9 +162,9 @@ def main():
             pass
 
     # This code executes after the webview window is closed (or Ctrl+C is caught)
-    logger.info("Shutting down server gracefully...")
-    server.shutdown()
-    server.server_close()
+    logger.info("Shutting down backend gracefully...")
+    backend_proc.terminate()
+    backend_proc.wait()
 
 
 if __name__ == "__main__":

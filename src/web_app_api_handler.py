@@ -214,10 +214,10 @@ def handle_api_update_check():
                     if os.path.exists(info_file):
                         with open(info_file, "r", encoding="utf-8") as u_file:
                             u_info = json.load(u_file)
-                            if (
-                                u_info.get("latest_version", version.VERSION)
-                                > version.VERSION
-                            ):
+                            latest_ver = u_info.get("latest_version", version.VERSION)
+                            def parse_version(v):
+                                return tuple(map(int, str(v).split(".")))
+                            if parse_version(latest_ver) > parse_version(version.VERSION):
                                 result["update_available"] = True
                                 result.update(u_info)
     except (OSError, json.JSONDecodeError):

@@ -184,54 +184,49 @@ rm -- "$0"
         subprocess.Popen(["bash", sh_path], start_new_session=True)
     os._exit(0)
 
-
-
-def apply_folder_update(dest_file: str, temp_dir: str):
-    """Applies a folder based update, handling OS-specific script generation."""
-    extract_dir = os.path.join(temp_dir, "filedestroyer_update_" + str(int(time.time())))
-    os.makedirs(extract_dir, exist_ok=True)
-
-    with zipfile.ZipFile(dest_file, "r") as zip_ref:
-        zip_ref.extractall(extract_dir)
-
-    current_dir = os.path.dirname(os.path.abspath(sys.argv[0]))
-
+def apply_zip_major_update(dest_file: str, temp_dir: str):
+    """Applies a major zip update, shutting down the app, extracting over the install dir, and restarting."""
+    current_exe = sys.executable
+    exe_basename = os.path.basename(current_exe)
+    install_dir = os.path.dirname(os.path.abspath(sys.argv[0]))
+    
     if is_windows():
-        bat_path = os.path.join(temp_dir, "update_filedestroyer.bat")
-        bat_log = os.path.join(temp_dir, "update_bat.log")
+        if getattr(sys, "frozen", False):
+            launch_cmd = f'explorer.exe "{current_exe}"'
+        else:
+            main_script = os.path.abspath(sys.argv[0])
+            launch_cmd = f'start "" "{current_exe}" "{main_script}"'
+
+        bat_path = os.path.join(temp_dir, "update_zip_major.bat")
+        # Use PowerShell to extract the zip file, forcing overwrite
         bat_content = f"""@echo off
-timeout /t 2 /nobreak > nul
-echo Starting copy to {current_dir} > "{bat_log}"
-xcopy /s /y /e /r /c "{extract_dir}\\*" "{current_dir}\\" >> "{bat_log}" 2>&1
-cd /d "{current_dir}"
-if exist FileDestroyer.exe (
-    start "" "FileDestroyer.exe"
-) else (
-    start pythonw main.py
-)
+timeout /t 2 /nobreak > NUL
+taskkill /IM "{exe_basename}" /F > NUL 2>&1
+powershell -Command "Expand-Archive -Path '{dest_file}' -DestinationPath '{install_dir}' -Force"
+{launch_cmd}
 del "%~f0"
 """
         with open(bat_path, "w", encoding="utf-8") as bat_file:
             bat_file.write(bat_content)
 
-        logger.info("Running folder update batch script: %s", bat_path)
+        logger.info("Running zip major update batch script: %s", bat_path)
         subprocess.Popen(["cmd.exe", "/c", bat_path], creationflags=0x08000000)
     else:
-        sh_path = os.path.join(temp_dir, "update_filedestroyer.sh")
+        # Mac/Linux best effort script
+        launch_cmd = f'"{current_exe}"' if getattr(sys, "frozen", False) else f'"{current_exe}" "{os.path.abspath(sys.argv[0])}"'
+        sh_path = os.path.join(temp_dir, "update_zip_major.sh")
         sh_content = f"""#!/bin/bash
 sleep 2
-cp -af "{extract_dir}/." "{current_dir}/"
-cd "{current_dir}"
-if [ -f "./FileDestroyer" ]; then
-    ./FileDestroyer &
-else
-    python3 main.py &
-fi
+pkill -f "{exe_basename}"
+unzip -o "{dest_file}" -d "{install_dir}"
+{launch_cmd} &
 rm -- "$0"
 """
         with open(sh_path, "w", encoding="utf-8") as sh_file:
             sh_file.write(sh_content)
         os.chmod(sh_path, 0o755)
-        logger.info("Running folder update shell script: %s", sh_path)
+        logger.info("Running zip major update shell script: %s", sh_path)
         subprocess.Popen(["bash", sh_path], start_new_session=True)
     os._exit(0)
+
+

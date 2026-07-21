@@ -40,7 +40,7 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("File Destroyer Setup")]
 [assembly: AssemblyDescription("Native Installer for File Destroyer")]
 [assembly: AssemblyCompany("Jeremy Laughlin")]
-[assembly: AssemblyFileVersion("1.1.29.0")]
+[assembly: AssemblyFileVersion("1.1.30.0")]
 
 namespace Installer {
     public class InstallerForm : Form {
@@ -86,7 +86,7 @@ namespace Installer {
             eulaBox.BackColor = Color.FromArgb(40, 40, 40);
             eulaBox.ForeColor = Color.White;
             eulaBox.Font = new Font("Segoe UI", 9);
-            eulaBox.Text = "END USER LICENSE AGREEMENT\r\n\r\nBy installing this software, you agree to the terms of use. This software is provided 'as-is', without any express or implied warranty. In no event will the authors be held liable for any damages arising from the use of this software.\r\n\r\nYou are granted a license to use this software on your corporate network.\r\n";
+            eulaBox.Text = "END USER LICENSE AGREEMENT\r\n\r\nBy installing this software, you agree to the terms of use. This software is provided 'as-is', without any express or implied warranty. In no event will the authors be held liable for any damages arising from the use of this software.\r\n\r\nYou are granted a license to use this software as an employee of <Company to be Defined> according to the terms of the license file.\r\n";
             this.Controls.Add(eulaBox);
 
             chkEula = new CheckBox();
@@ -215,10 +215,10 @@ namespace Installer {
             chkEula.Enabled = false;
             chkDesktop.Enabled = false;
             chkStartMenu.Enabled = false;
-            
+
             progressBar.Visible = true;
             statusLabel.Text = "Initializing...";
-            
+
             Thread thread = new Thread(new ThreadStart(InstallProcess));
             thread.Start();
         }
@@ -366,23 +366,23 @@ namespace Installer {
                     try { p.Kill(); } catch { }
                 }
                 Thread.Sleep(1000);
-                
+
                 string installDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
                 string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
                 string startMenu = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Windows\Start Menu\Programs");
-                
+
                 try { File.Delete(Path.Combine(desktop, "File Destroyer.lnk")); } catch { }
                 try { File.Delete(Path.Combine(startMenu, "File Destroyer.lnk")); } catch { }
-                
+
                 try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\FileDestroyer", false); } catch { }
-                
+
                 Process proc = new Process();
                 proc.StartInfo.FileName = "cmd.exe";
                 proc.StartInfo.Arguments = string.Format("/c ping 127.0.0.1 -n 3 > nul & rmdir /s /q \"{0}\"", installDir);
                 proc.StartInfo.WindowStyle = ProcessWindowStyle.Hidden;
                 proc.StartInfo.CreateNoWindow = true;
                 proc.Start();
-                
+
                 MessageBox.Show("File Destroyer uninstalled successfully.", "Uninstall");
             } catch (Exception ex) {
                 MessageBox.Show("Uninstall error: " + ex.Message);
@@ -434,7 +434,7 @@ def main():
 
     if not result.returncode:
         print(f"Success! Native Installer generated at: {out_exe}")
-        shutil.copy2(payload_path, os.path.join(output_dir, "update_1.1.29.zip"))
+        shutil.copy2(payload_path, os.path.join(output_dir, "update_1.1.30.zip"))
     else:
         print("Failed to generate native installer.")
         print(result.stdout)

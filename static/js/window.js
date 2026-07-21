@@ -90,9 +90,10 @@ function updateThemeIcon(isDark) {
     }
 }
 
-// Show native window controls only if pywebview is available
+// Show native window controls and enable drag cursor only if pywebview is available
 window.addEventListener('pywebviewready', function() {
     document.getElementById('btn-win-min').classList.remove('hidden');
     document.getElementById('btn-win-max').classList.remove('hidden');
     document.getElementById('btn-win-close').classList.remove('hidden');
+    document.getElementById('app-header').classList.add('cursor-move');
 });

@@ -1,9 +1,9 @@
     <!-- Application Header: Draggable region for custom window movement -->
-    <header id="app-header" class="pywebview-drag-region cursor-move bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 p-4 shadow-sm dark:shadow-lg flex justify-between items-center z-10 transition-colors duration-300">
+    <header id="app-header" class="pywebview-drag-region bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 p-4 shadow-sm dark:shadow-lg flex justify-between items-center z-10 transition-colors duration-300">
 
         <!-- App Branding / Title -->
         <div id="header-title" class="flex items-center space-x-3">
-            <img src="/static/images/icon.svg" class="w-8 h-8 pywebview-no-drag" alt="App Icon"/>
+            <img src="/static/images/icon.svg" draggable="false" class="w-8 h-8 pywebview-no-drag pointer-events-none" alt="App Icon"/>
             <h1 class="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-600 to-purple-600 dark:from-blue-400 dark:to-purple-400 tracking-wide">File Destroyer</h1>
         </div>
 

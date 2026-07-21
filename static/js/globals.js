@@ -161,3 +161,28 @@ setInterval(() => {
         fetchAPI('/api/heartbeat', { method: 'POST' });
     }
 }, 3000);
+
+// Disable native browser context menus unless the target is an input field
+document.addEventListener('contextmenu', event => {
+    if (event.target.tagName !== 'INPUT' && event.target.tagName !== 'TEXTAREA') {
+        event.preventDefault();
+    }
+});
+
+// Disable common browser keyboard shortcuts (F5, Ctrl+R, etc.)
+document.addEventListener('keydown', event => {
+    // Allow F12 (DevTools) for debugging
+    if (event.key === 'F12') return;
+
+    if (
+        event.key === 'F5' ||
+        (event.ctrlKey && event.key === 'r') ||
+        (event.ctrlKey && event.key === 'R') ||
+        (event.metaKey && event.key === 'r') ||
+        (event.metaKey && event.key === 'R') ||
+        (event.ctrlKey && event.key === 'p') || // print
+        (event.metaKey && event.key === 'p')
+    ) {
+        event.preventDefault();
+    }
+});

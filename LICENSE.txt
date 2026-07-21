@@ -7,8 +7,8 @@ proprietary property of Jeremy Laughlin.
 
 1. PERMITTED USE
 This license is granted exclusively to employees and authorized contractors of
-Lockheed Martin. You are granted a limited, non-exclusive license to modify and
-execute this software solely for internal business workflows at Lockheed Martin.
+<Company to be Defined>. You are granted a limited, non-exclusive license to modify and
+execute this software solely for internal business workflows at <Company to be Defined>.
 If you are not an employee or authorized agent of this organization, you have no
 rights to possess or use this software.
 

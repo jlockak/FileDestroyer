@@ -120,9 +120,30 @@ def main():
                 backend_proc.wait()
                 break # Exit the app completely
             else:
-                logger.info("'pywebview' not found. Falling back to default web browser.")
-                logger.info("Tip: Run 'pip install pywebview' for a native app experience.")
-                webbrowser.open(app_url)
+                logger.info("'pywebview' not found. Falling back to native chromeless browser.")
+                logger.info("Tip: Run 'pip install pywebview' for a fully embedded app experience.")
+                
+                # Attempt to launch Edge or Chrome in chromeless "app" mode for a native feel
+                app_launched = False
+                if sys.platform == 'win32':
+                    for browser_cmd in ['msedge', 'chrome']:
+                        try:
+                            # Use cmd.exe /c start to rely on Windows Registry for browser paths
+                            result = subprocess.run(
+                                f'cmd.exe /c "start {browser_cmd} --app={app_url}"', 
+                                shell=True, capture_output=True
+                            )
+                            if result.returncode == 0:
+                                app_launched = True
+                                logger.info(f"Launched {browser_cmd} in app mode.")
+                                break
+                        except Exception as e:
+                            logger.debug(f"Failed to launch {browser_cmd}: {e}")
+                
+                if not app_launched:
+                    webbrowser.open(app_url)
+                    logger.info("Launched default web browser.")
+                    
                 logger.info("Web Engine running. Close terminal or press Ctrl+C to exit.")
 
                 try:

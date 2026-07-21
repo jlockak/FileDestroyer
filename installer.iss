@@ -1,7 +1,7 @@
 [Setup]
 ; Application metadata
 AppName=File Destroyer
-AppVersion=1.1.23
+AppVersion=1.1.28
 AppPublisher=Jeremy Laughlin
 AppPublisherURL=info@aklaughlin.com
 
@@ -23,6 +23,7 @@ ArchitecturesInstallIn64BitMode=x64
 
 ; Remove the legacy "Select Start Menu Folder" wizard page
 DisableProgramGroupPage=yes
+DisableDirPage=no
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a &desktop icon"; GroupDescription: "Additional icons:"; Flags: unchecked

@@ -10,8 +10,22 @@ The generated installer natively extracts the payload via PowerShell and creates
 import os
 import subprocess
 import shutil
+import zipfile
 
-cs_code = r"""
+def _create_payload_zip(payload_path):
+    """Helper to create the payload zip."""
+    with zipfile.ZipFile(payload_path, 'w', zipfile.ZIP_DEFLATED) as zf:
+        for item in ["FileDestroyer.exe", "main.py", "src", "static", ".venv"]:
+            if os.path.exists(item):
+                if os.path.isfile(item):
+                    zf.write(item, item.replace("\\\\", "/"))
+                elif os.path.isdir(item):
+                    for root, _dirs, files in os.walk(item):
+                        for file in files:
+                            filepath = os.path.join(root, file)
+                            zf.write(filepath, filepath.replace("\\\\", "/"))
+
+CS_CODE = r"""
 using System;
 using System.IO;
 using System.Windows.Forms;
@@ -25,18 +39,18 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("File Destroyer Setup")]
 [assembly: AssemblyDescription("Native Installer for File Destroyer")]
 [assembly: AssemblyCompany("Jeremy Laughlin")]
-[assembly: AssemblyFileVersion("1.1.24.0")]
+[assembly: AssemblyFileVersion("1.1.28.0")]
 
 namespace Installer {
     public class InstallerForm : Form {
         private ProgressBar progressBar;
         private Label statusLabel;
-        
+
         public InstallerForm() {
             try {
                 this.Icon = new Icon(Assembly.GetExecutingAssembly().GetManifestResourceStream("AppIcon"));
             } catch { }
-            
+
             Label title = new Label();
             title.Text = "File Destroyer Installation";
             title.Font = new Font("Segoe UI", 14, FontStyle.Bold);
@@ -50,27 +64,27 @@ namespace Installer {
             this.FormBorderStyle = FormBorderStyle.FixedDialog;
             this.MaximizeBox = false;
             this.MinimizeBox = false;
-            
+
             statusLabel = new Label();
             statusLabel.Text = "Initializing...";
             statusLabel.Location = new Point(20, 45);
             statusLabel.Size = new Size(340, 20);
             this.Controls.Add(statusLabel);
-            
+
             progressBar = new ProgressBar();
             progressBar.Style = ProgressBarStyle.Marquee;
             progressBar.Location = new Point(20, 70);
             progressBar.Size = new Size(340, 30);
             this.Controls.Add(progressBar);
-            
+
             this.Shown += new EventHandler(Form_Shown);
         }
-        
+
         private void Form_Shown(object sender, EventArgs e) {
             Thread thread = new Thread(new ThreadStart(InstallProcess));
             thread.Start();
         }
-        
+
         private void UpdateStatus(string text) {
             if (this.InvokeRequired) {
                 this.Invoke(new Action(() => UpdateStatus(text)));
@@ -78,26 +92,26 @@ namespace Installer {
             }
             statusLabel.Text = text;
         }
-        
+
         private void InstallProcess() {
             try {
                 string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
                 string installDir = Path.Combine(localAppData, "Programs", "File Destroyer");
-                
+
                 UpdateStatus("Preparing installation directory...");
                 if (!Directory.Exists(installDir)) {
                     Directory.CreateDirectory(installDir);
                 }
-                
+
                 UpdateStatus("Extracting files...");
                 string tempZip = Path.Combine(Path.GetTempPath(), "payload_" + Guid.NewGuid().ToString() + ".zip");
-                
+
                 using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Payload")) {
                     using (FileStream fs = new FileStream(tempZip, FileMode.Create)) {
                         stream.CopyTo(fs);
                     }
                 }
-                
+
                 Process p = new Process();
                 p.StartInfo.FileName = "powershell.exe";
                 p.StartInfo.Arguments = string.Format("-NoProfile -ExecutionPolicy Bypass -Command \"Expand-Archive -Path '{0}' -DestinationPath '{1}' -Force -Verbose 4>&1\"", tempZip, installDir);
@@ -105,7 +119,7 @@ namespace Installer {
                 p.StartInfo.CreateNoWindow = true;
                 p.StartInfo.UseShellExecute = false;
                 p.StartInfo.RedirectStandardOutput = true;
-                
+
                 p.OutputDataReceived += new DataReceivedEventHandler((sender, e) => {
                     if (!string.IsNullOrEmpty(e.Data)) {
                         string line = e.Data;
@@ -122,34 +136,34 @@ namespace Installer {
                         }
                     }
                 });
-                
+
                 p.Start();
                 p.BeginOutputReadLine();
                 p.WaitForExit();
-                
+
                 try { File.Delete(tempZip); } catch { }
-                
+
                 UpdateStatus("Creating shortcuts...");
                 CreateShortcuts(installDir);
-                
+
                 UpdateStatus("Registering uninstaller...");
                 CreateRegistry(installDir);
-                
+
                 UpdateStatus("Finishing up...");
                 Thread.Sleep(500);
-                
+
                 Process.Start(new ProcessStartInfo() {
                     FileName = Path.Combine(installDir, "FileDestroyer.exe"),
                     WorkingDirectory = installDir,
                     UseShellExecute = true
                 });
-                
+
                 if (this.InvokeRequired) {
                     this.Invoke(new Action(() => this.Close()));
                 } else {
                     this.Close();
                 }
-                
+
             } catch (Exception ex) {
                 MessageBox.Show("Installation failed: " + ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 if (this.InvokeRequired) {
@@ -157,15 +171,15 @@ namespace Installer {
                 }
             }
         }
-        
+
         private void CreateShortcuts(string installDir) {
             string vbs = Path.Combine(Path.GetTempPath(), "fd_shortcut.vbs");
             string exePath = Path.Combine(installDir, "FileDestroyer.exe");
             string iconPath = Path.Combine(installDir, "static", "images", "icon.ico");
-            
+
             string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
             string startMenu = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Windows\Start Menu\Programs");
-            
+
             string[] lines = {
                 "Set oWS = WScript.CreateObject(\"WScript.Shell\")",
                 "Set oLink = oWS.CreateShortcut(\"" + Path.Combine(desktop, "File Destroyer.lnk") + "\")",
@@ -180,7 +194,7 @@ namespace Installer {
                 "oLink2.Save"
             };
             File.WriteAllLines(vbs, lines);
-            
+
             Process p = Process.Start(new ProcessStartInfo() {
                 FileName = "cscript.exe",
                 Arguments = "//nologo \"" + vbs + "\"",
@@ -190,7 +204,7 @@ namespace Installer {
             p.WaitForExit();
             File.Delete(vbs);
         }
-        
+
         private void CreateRegistry(string installDir) {
             string uninstaller = Path.Combine(installDir, "uninstall.bat");
             string[] lines = {
@@ -204,17 +218,17 @@ namespace Installer {
                 "echo Uninstalled successfully."
             };
             File.WriteAllLines(uninstaller, lines);
-            
+
             using (RegistryKey key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\FileDestroyer")) {
                 key.SetValue("DisplayName", "File Destroyer");
                 key.SetValue("DisplayIcon", Path.Combine(installDir, "static", "images", "icon.ico"));
                 key.SetValue("UninstallString", "\"" + uninstaller + "\"");
-                key.SetValue("DisplayVersion", "1.1.24");
+                key.SetValue("DisplayVersion", "1.1.28");
                 key.SetValue("Publisher", "Jeremy Laughlin");
             }
         }
     }
-    
+
     public static class Program {
         [STAThread]
         public static void Main() {
@@ -232,37 +246,28 @@ namespace Installer {
 """
 
 def main():
+    """Main build function."""
     print("Building Native C# Installer...")
     output_dir = "installer_output"
     os.makedirs(output_dir, exist_ok=True)
-    
+
     build_dir = "csharp_installer_build"
     os.makedirs(build_dir, exist_ok=True)
-    
+
     payload_path = os.path.join(build_dir, "payload.zip")
     cs_path = os.path.join(build_dir, "installer.cs")
-    
+
     with open(cs_path, "w", encoding="utf-8") as f:
-        f.write(cs_code)
-        
+        f.write(CS_CODE)
+
     print("1. Creating payload.zip...")
-    import zipfile
-    with zipfile.ZipFile(payload_path, 'w', zipfile.ZIP_DEFLATED) as zf:
-        for item in ["FileDestroyer.exe", "main.py", "src", "static", ".venv"]:
-            if os.path.exists(item):
-                if os.path.isfile(item):
-                    zf.write(item, item.replace("\\", "/"))
-                elif os.path.isdir(item):
-                    for root, dirs, files in os.walk(item):
-                        for file in files:
-                            filepath = os.path.join(root, file)
-                            zf.write(filepath, filepath.replace("\\", "/"))
-    
+    _create_payload_zip(payload_path)
+
     print("2. Compiling C# Installer...")
     csc_path = r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
     icon_path = r"static\images\icon.ico"
     out_exe = os.path.abspath(os.path.join(output_dir, "FileDestroyer_Native_Setup.exe"))
-    
+
     cmd = [
         csc_path,
         "/target:winexe",
@@ -275,16 +280,15 @@ def main():
         "/reference:System.Drawing.dll",
         cs_path
     ]
-    
-    result = subprocess.run(cmd, capture_output=True, text=True)
-    
-    if os.path.exists(out_exe) and result.returncode == 0:
+    result = subprocess.run(cmd, capture_output=True, text=True, check=False)
+
+    if not result.returncode:
         print(f"Success! Native Installer generated at: {out_exe}")
     else:
         print("Failed to generate native installer.")
         print(result.stdout)
         print(result.stderr)
-        
+
     print("Cleaning up...")
     shutil.rmtree(build_dir, ignore_errors=True)
 

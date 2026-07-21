@@ -13,7 +13,7 @@ from logging.handlers import RotatingFileHandler
 def setup_logging():
     """
     Configures the root logger to output to both the console and a rotating file.
-    
+
     The log file is placed in the user's AppData directory (or equivalent).
     Logs will rotate at 5MB, keeping up to 3 backup files.
     """
@@ -26,7 +26,7 @@ def setup_logging():
     # Prevent adding handlers multiple times if called again
     if logger.hasHandlers():
         logger.handlers.clear()
-        
+
     logger.setLevel(logging.INFO)
 
     formatter = logging.Formatter(

@@ -10,13 +10,12 @@ import os
 import threading
 
 
-class TreeNode: # pylint: disable=too-many-instance-attributes
+class TreeNode:
     """
     Represents a node (file or directory) in the file system tree.
 
     Attributes:
         path (str): The absolute path of the file or directory on the file system.
-        name (str): The base name of the file or directory.
         is_dir (bool): True if this node represents a directory, False if it's a file.
         parent (TreeNode, optional): Reference to the parent directory's node.
         children (list): A list of child `TreeNode` instances (if this is a directory).
@@ -35,15 +34,20 @@ class TreeNode: # pylint: disable=too-many-instance-attributes
             parent (TreeNode, optional): The parent node in the tree hierarchy. Defaults to None.
         """
         self.path = path
-        # Use the base name for UI display. If path is a root drive (e.g., 'C:\'),
-        # basename is empty, so fallback to path.
-        self.name = os.path.basename(path) or path
         self.is_dir = is_dir
         self.parent = parent
         self._size = 0
         self.children = []
         self.access_denied = False
         self.lock = threading.Lock()
+
+    @property
+    def name(self) -> str:
+        """
+        Returns the base name of the file or directory.
+        If path is a root drive (e.g., 'C:\\'), basename is empty, so fallback to path.
+        """
+        return os.path.basename(self.path) or self.path
 
     @property
     def size(self) -> int:

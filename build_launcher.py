@@ -9,7 +9,7 @@ It explicitly sets the working directory to ensure relative paths resolve correc
 import os
 import subprocess
 
-cs_code = """
+CS_CODE = """
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -19,27 +19,27 @@ using System.Reflection;
 [assembly: AssemblyProduct("File Destroyer")]
 [assembly: AssemblyDescription("File Destroyer Offline Edition")]
 [assembly: AssemblyCompany("Jeremy Laughlin")]
-[assembly: AssemblyFileVersion("1.1.24.0")]
+[assembly: AssemblyFileVersion("1.1.28.0")]
 
 namespace Launcher {
     class Program {
         static void Main(string[] args) {
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-            
+
             string pythonPath = Path.Combine(baseDir, ".venv", "Scripts", "pythonw.exe");
             if (!File.Exists(pythonPath)) {
                 pythonPath = "pythonw.exe";
             }
-            
+
             string mainPath = Path.Combine(baseDir, "main.py");
-            
+
             ProcessStartInfo startInfo = new ProcessStartInfo();
             startInfo.FileName = pythonPath;
             startInfo.Arguments = "\\"" + mainPath + "\\"";
             startInfo.WorkingDirectory = baseDir;
             startInfo.UseShellExecute = false;
             startInfo.CreateNoWindow = true;
-            
+
             try {
                 Process.Start(startInfo);
             } catch (Exception ex) {
@@ -50,24 +50,29 @@ namespace Launcher {
 }
 """
 
-with open("launcher.cs", "w", encoding="utf-8") as f:
-    f.write(cs_code)
+def main():
+    """Main build function."""
+    with open("launcher.cs", "w", encoding="utf-8") as f:
+        f.write(CS_CODE)
 
-csc_path = r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-icon_path = r"static\images\icon.ico"
-out_path = "FileDestroyer.exe"
+    csc_path = r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+    icon_path = r"static\images\icon.ico"
+    out_path = "FileDestroyer.exe"
 
-cmd = [csc_path, "/target:winexe", f"/win32icon:{icon_path}", f"/out:{out_path}", "launcher.cs"]
+    cmd = [csc_path, "/target:winexe", f"/win32icon:{icon_path}", f"/out:{out_path}", "launcher.cs"]
 
-print("Compiling...")
-result = subprocess.run(cmd, capture_output=True, text=True)
+    print("Compiling...")
+    result = subprocess.run(cmd, capture_output=True, text=True, check=False)
 
-if result.returncode == 0:
-    print("Success! FileDestroyer.exe created.")
-else:
-    print("Error:")
-    print(result.stdout)
-    print(result.stderr)
+    if not result.returncode:
+        print("Success! FileDestroyer.exe created.")
+    else:
+        print("Error:")
+        print(result.stdout)
+        print(result.stderr)
 
-if os.path.exists("launcher.cs"):
-    os.remove("launcher.cs")
+    if os.path.exists("launcher.cs"):
+        os.remove("launcher.cs")
+
+if __name__ == "__main__":
+    main()

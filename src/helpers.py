@@ -2,13 +2,12 @@
 Utility module containing common helper functions.
 
 This module provides functions for path resolution (crucial when
-handling dynamically loaded static assets in production vs development), 
+handling dynamically loaded static assets in production vs development),
 data transformation for frontend chart rendering, and native OS file dialog interactions.
 """
 
 import sys
 import os
-import subprocess
 import logging
 from src import os_utils
 
@@ -39,8 +38,7 @@ def get_asset_path(relative_path: str) -> str:
         str: The absolute path to the asset on the local filesystem.
     """
     try:
-        # pylint: disable=protected-access, no-member
-        base_path = sys._MEIPASS
+        base_path = getattr(sys, '_MEIPASS')
     except AttributeError:
         # If running from source, assume the current working directory is the project root
         base_path = os.path.abspath(
@@ -108,13 +106,13 @@ def get_native_directory() -> str | None:
     """
     try:
         # 1. Native Window Integration
-        if PYWEBVIEW_AVAILABLE and len(webview.windows) > 0: # pylint: disable=no-member
-            result = webview.windows[0].create_file_dialog(webview.FileDialog.FOLDER) # pylint: disable=no-member
+        if PYWEBVIEW_AVAILABLE and len(webview.windows) > 0:
+            result = webview.windows[0].create_file_dialog(webview.FileDialog.FOLDER)
             if result and isinstance(result, tuple) and len(result) > 0:
                 return result[0]
             return None
-    except Exception as e:
+    except (RuntimeError, AttributeError, KeyError, ValueError) as e:
         logger.error("PyWebView dialog failed: %s", e)
-        
+
     # 2. Browser Fallback
     return os_utils.get_native_directory_picker()

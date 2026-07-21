@@ -8,14 +8,14 @@ based on file size and partial (fast) hashing before falling back to full crypto
 
 import threading
 import logging
-
-logger = logging.getLogger(__name__)
 import hashlib
 import concurrent.futures
 import os
 
+logger = logging.getLogger(__name__)
 
-class DuplicateFinder:  # pylint: disable=too-few-public-methods
+
+class DuplicateFinder:
     """
     Asynchronous engine to find exact duplicate files via a high-performance two-pass hashing algorithm.
 
@@ -53,6 +53,12 @@ class DuplicateFinder:  # pylint: disable=too-few-public-methods
         self.is_running = True
         self.results = []
         threading.Thread(target=self._run, daemon=True).start()
+
+    def get_progress(self) -> float:
+        """
+        Returns the current progress of the duplicate finding process.
+        """
+        return self.progress
 
     def _run(self):
         """
@@ -148,7 +154,7 @@ class DuplicateFinder:  # pylint: disable=too-few-public-methods
 
             self.results.sort(key=lambda x: x["size"], reverse=True)
 
-        except Exception as e: # pylint: disable=broad-exception-caught
+        except (OSError, RuntimeError, ValueError) as e:
             logger.error("[BACKEND: DUPES] Error: %s", e)
         finally:
             self.is_running = False

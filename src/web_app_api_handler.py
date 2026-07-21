@@ -10,22 +10,15 @@ This module provides a Flask app that bridges the JavaScript frontend with the P
 import os
 import json
 import shutil
-import sys
-import subprocess
-import string
-import time
-import threading
-import tempfile
-import zipfile
 import logging
-
-logger = logging.getLogger(__name__)
 
 from flask import Flask, request, jsonify, render_template
 
 from src import disk_scanner, duplicate_finder, update_manager, os_utils, empty_dir_scanner
 from src import helpers
 from src import version
+
+logger = logging.getLogger(__name__)
 
 # Safely attempt to load safe deletion library
 try:
@@ -269,7 +262,7 @@ def handle_post_empty_dirs_start():
     path = data.get("path")
     if not path:
         path = helpers.get_native_directory()
-    
+
     if path and os.path.exists(path):
         EMPTY_DIR_SCANNER.start(path)
         return jsonify({"status": "scanning", "path": path})

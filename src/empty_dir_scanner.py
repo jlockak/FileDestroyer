@@ -52,7 +52,7 @@ class EmptyDirScanner:
             for root, dirs, files in os.walk(start_path, topdown=False):
                 if self.cancel_requested:
                     break
-                    
+
                 with self.lock:
                     self.scanned_count += 1
 
@@ -75,7 +75,7 @@ class EmptyDirScanner:
                         with self.lock:
                             self.results.append(root)
 
-        except Exception as e:
+        except OSError as e:
             logger.error("Error during empty dir scan: %s", e)
         finally:
             with self.lock:

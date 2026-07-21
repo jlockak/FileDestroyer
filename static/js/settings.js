@@ -209,6 +209,26 @@ async function applyUpdate() {
                         document.getElementById('update-error-message').innerText = "Bridge Error: " + err;
                         setIcon('icon-restarting', '<i class="fas fa-times text-sm"></i>', 'bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400');
                     }
+                } else {
+                    // Fallback for normal web browser
+                    try {
+                        const result = await fetchAPI('/api/update/fallback_live_update', { method: 'POST' });
+                        if (result && result.success) {
+                            // The backend is restarting, so we need to wait a little bit longer
+                            setTimeout(() => {
+                                window.location.reload(true);
+                            }, 3000);
+                        } else {
+                            document.getElementById('update-error-container').classList.remove('hidden');
+                            document.getElementById('update-error-message').innerText = result ? result.error : "Unknown error in fallback update";
+                            setIcon('icon-restarting', '<i class="fas fa-times text-sm"></i>', 'bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400');
+                        }
+                    } catch (err) {
+                        // The server might have died immediately after extracting, wait and retry reload
+                        setTimeout(() => {
+                            window.location.reload(true);
+                        }, 4000);
+                    }
                 }
             }
         } catch (e) {

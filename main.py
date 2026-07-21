@@ -73,57 +73,76 @@ def main():
     """Main application loop."""
     logger.info("--- File Destroyer (Airgapped / Offline Edition) ---")
 
-    port = find_free_port()
+    while True:
+        port = find_free_port()
 
-    # Spawn the backend server as a separate process
-    with subprocess.Popen([sys.executable, "-m", "src.backend_server", str(port)]) as backend_proc:
-        app_url = f"http://127.0.0.1:{port}"
-        logger.info("Backend Server spawned securely on %s", app_url)
+        # Spawn the backend server as a separate process
+        backend_args = [sys.executable, "-m", "src.backend_server", str(port)]
+        if not PYWEBVIEW_AVAILABLE:
+            backend_args.append("--fallback")
 
-        # Wait for the backend to come online
-        for _ in range(50):
-            try:
-                with urllib.request.urlopen(app_url, timeout=0.5):
-                    break
-            except urllib.error.URLError:
-                time.sleep(0.1)
+        with subprocess.Popen(backend_args) as backend_proc:
+            app_url = f"http://127.0.0.1:{port}"
+            logger.info("Backend Server spawned securely on %s", app_url)
 
-        if PYWEBVIEW_AVAILABLE:
-            logger.info("Launching native window via PyWebView...")
-            icon_path = helpers.get_asset_path(os.path.join('static', 'images', 'icon.ico'))
-            win_api = window_api.WindowAPI()
-            win_api.set_backend_info(backend_proc, port)
+            # Wait for the backend to come online
+            for _ in range(50):
+                try:
+                    with urllib.request.urlopen(app_url, timeout=0.5):
+                        break
+                except urllib.error.URLError:
+                    time.sleep(0.1)
 
-            webview.create_window(
-                'File Destroyer',
-                app_url,
-                width=1280,
-                height=800,
-                background_color='#030712',
-                frameless=True,
-                easy_drag=False,
-                js_api=win_api
-            )
+            if PYWEBVIEW_AVAILABLE:
+                logger.info("Launching native window via PyWebView...")
+                icon_path = helpers.get_asset_path(os.path.join('static', 'images', 'icon.ico'))
+                win_api = window_api.WindowAPI()
+                win_api.set_backend_info(backend_proc, port)
 
-            if os.path.exists(icon_path):
-                webview.start(icon=icon_path)
+                webview.create_window(
+                    'File Destroyer',
+                    app_url,
+                    width=1280,
+                    height=800,
+                    background_color='#030712',
+                    frameless=True,
+                    easy_drag=False,
+                    js_api=win_api
+                )
+
+                if os.path.exists(icon_path):
+                    webview.start(icon=icon_path)
+                else:
+                    webview.start()
+                
+                logger.info("Shutting down backend gracefully...")
+                backend_proc.terminate()
+                backend_proc.wait()
+                break # Exit the app completely
             else:
-                webview.start()
-        else:
-            logger.info("'pywebview' not found. Falling back to default web browser.")
-            logger.info("Tip: Run 'pip install pywebview' for a native app experience.")
-            webbrowser.open(app_url)
-            logger.info("Web Engine running. Close terminal or press Ctrl+C to exit.")
+                logger.info("'pywebview' not found. Falling back to default web browser.")
+                logger.info("Tip: Run 'pip install pywebview' for a native app experience.")
+                webbrowser.open(app_url)
+                logger.info("Web Engine running. Close terminal or press Ctrl+C to exit.")
 
-            try:
-                while True:
-                    time.sleep(1)
-            except KeyboardInterrupt:
-                pass
+                try:
+                    while backend_proc.poll() is None:
+                        time.sleep(1)
+                except KeyboardInterrupt:
+                    pass
 
-        logger.info("Shutting down backend gracefully...")
-        backend_proc.terminate()
-        backend_proc.wait()
+                exit_code = backend_proc.poll()
+                if exit_code == 42:
+                    logger.info("Backend requested a restart (Live Update). Respawning...")
+                    continue
+                else:
+                    logger.info("Shutting down backend gracefully...")
+                    try:
+                        backend_proc.terminate()
+                        backend_proc.wait(timeout=3)
+                    except subprocess.TimeoutExpired:
+                        backend_proc.kill()
+                    break # Exit the app completely
 
 
 if __name__ == "__main__":

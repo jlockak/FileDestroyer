@@ -154,3 +154,10 @@ function isSystemFolder(path) {
     const sysRegex = /^([a-z]:)?\/(windows|program files|system|library|bin|sbin|usr)/;
     return sysRegex.test(p);
 }
+
+// Start heartbeat ping for fallback browser mode
+setInterval(() => {
+    if (!window.pywebview) {
+        fetchAPI('/api/heartbeat', { method: 'POST' });
+    }
+}, 3000);

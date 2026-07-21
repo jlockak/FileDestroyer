@@ -8,11 +8,16 @@ This module provides a Flask app that bridges the JavaScript frontend with the P
 """
 
 import os
+import sys
+import time
 import json
 import shutil
 import logging
+import zipfile
+import tempfile
+import threading
 
-from flask import Flask, request, jsonify, render_template
+from flask import Flask, request, jsonify, render_template, send_from_directory
 
 from src import disk_scanner, duplicate_finder, update_manager, os_utils, empty_dir_scanner
 from src import helpers
@@ -43,6 +48,12 @@ static_dir = helpers.get_asset_path("static")
 # Create the Flask application
 app = Flask(__name__, template_folder=template_dir, static_folder=static_dir, static_url_path="/static")
 
+
+@app.route('/favicon.ico')
+def favicon():
+    """Serves the application icon as the favicon."""
+    return send_from_directory(helpers.get_asset_path(os.path.join('static', 'images')),
+                               'icon.ico', mimetype='image/vnd.microsoft.icon')
 
 @app.route("/", methods=["GET"])
 def handle_index():
@@ -396,3 +407,44 @@ def handle_post_update_apply():
     """Initiates the multi-stage auto-update sequence in a background thread."""
     UPDATE_MANAGER.start_update()
     return jsonify({"success": True})
+
+
+@app.route("/api/heartbeat", methods=["GET", "POST"])
+def handle_api_heartbeat():
+    """Receives heartbeat from the frontend to keep the backend alive in fallback mode."""
+    if hasattr(sys.modules[__name__], "update_heartbeat"):
+        sys.modules[__name__].update_heartbeat()
+    return jsonify({"status": "ok"})
+
+
+@app.route("/api/update/fallback_live_update", methods=["POST"])
+def handle_post_fallback_live_update():
+    """Applies a live update directly from the backend and triggers a restart for non-webview clients."""
+    dest_file = UPDATE_MANAGER.get_state().get("dest_file")
+    if not dest_file or not os.path.exists(dest_file):
+        return jsonify({"success": False, "error": "Update file not found."}), 400
+
+    try:
+        current_dir = os.path.dirname(os.path.abspath(sys.argv[0]))
+        temp_dir = tempfile.gettempdir()
+        extract_dir = os.path.join(temp_dir, "filedestroyer_update_" + str(int(time.time())))
+        os.makedirs(extract_dir, exist_ok=True)
+
+        with zipfile.ZipFile(dest_file, "r") as zip_ref:
+            zip_ref.extractall(extract_dir)
+
+        # Overwrite src and static
+        shutil.copytree(os.path.join(extract_dir, "src"), os.path.join(current_dir, "src"), dirs_exist_ok=True)
+        shutil.copytree(os.path.join(extract_dir, "static"), os.path.join(current_dir, "static"), dirs_exist_ok=True)
+
+        # Trigger restart by exiting with code 42
+        def restart_backend():
+            time.sleep(1)
+            os._exit(42)
+
+        threading.Thread(target=restart_backend).start()
+
+        return jsonify({"success": True})
+    except Exception as e:
+        logger.error("Fallback live update failed: %s", e)
+        return jsonify({"success": False, "error": str(e)}), 500

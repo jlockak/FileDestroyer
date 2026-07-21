@@ -17,7 +17,10 @@ import subprocess
 import urllib.request
 import urllib.error
 import traceback
-import webview
+try:
+    import webview
+except ImportError:
+    webview = None
 
 
 class _ProcWrapper:

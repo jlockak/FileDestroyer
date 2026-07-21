@@ -40,7 +40,7 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("File Destroyer Setup")]
 [assembly: AssemblyDescription("Native Installer for File Destroyer")]
 [assembly: AssemblyCompany("Jeremy Laughlin")]
-[assembly: AssemblyFileVersion("1.1.28.0")]
+[assembly: AssemblyFileVersion("1.1.29.0")]
 
 namespace Installer {
     public class InstallerForm : Form {
@@ -434,6 +434,7 @@ def main():
 
     if not result.returncode:
         print(f"Success! Native Installer generated at: {out_exe}")
+        shutil.copy2(payload_path, os.path.join(output_dir, "update_1.1.29.zip"))
     else:
         print("Failed to generate native installer.")
         print(result.stdout)

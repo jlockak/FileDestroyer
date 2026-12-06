@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>MainWindow</class>
+ <widget class="QMainWindow" name="MainWindow">
+  <property name="geometry"><rect><x>0</x><y>0</y><width>1200</width><height>760</height></rect></property>
+  <property name="windowTitle"><string>File Destroyer</string></property>
+  <widget class="QWidget" name="centralwidget">
+   <layout class="QVBoxLayout" name="outerLayout" stretch="0,1"><property name="spacing"><number>0</number></property>
+    <property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
+    <item><widget class="QFrame" name="header"><property name="maximumHeight"><number>68</number></property><property name="sizePolicy"><sizepolicy hsizetype="Preferred" vsizetype="Fixed"><horstretch>0</horstretch><verstretch>0</verstretch></sizepolicy></property><layout class="QHBoxLayout" name="headerLayout"><property name="leftMargin"><number>20</number></property><property name="topMargin"><number>12</number></property><property name="rightMargin"><number>14</number></property><property name="bottomMargin"><number>12</number></property><property name="spacing"><number>12</number></property>
+     <item><widget class="QLabel" name="appIcon"><property name="minimumSize"><size><width>32</width><height>32</height></size></property><property name="maximumSize"><size><width>32</width><height>32</height></size></property><property name="text"><string/></property><property name="pixmap"><pixmap resource="resources.qrc">:/images/app.png</pixmap></property><property name="alignment"><set>Qt::AlignCenter</set></property></widget></item>
+     <item><widget class="QLabel" name="titleLabel"><property name="text"><string>File Destroyer</string></property></widget></item>
+     <item><spacer name="headerSpacer"><property name="orientation"><enum>Qt::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>40</width><height>20</height></size></property></spacer></item>
+     <item><widget class="QPushButton" name="themeButton"><property name="toolTip"><string>Toggle light or dark mode</string></property><property name="accessibleName"><string>Toggle light or dark mode</string></property><property name="icon"><iconset resource="resources.qrc"><normaloff>:/images/sun.png</normaloff></iconset></property></widget></item>
+     <item><widget class="QPushButton" name="fileTypesButton"><property name="text"><string>File Types</string></property><property name="enabled"><bool>false</bool></property></widget></item>
+     <item><widget class="QPushButton" name="emptyDirsButton"><property name="text"><string>Empty Folders</string></property><property name="enabled"><bool>false</bool></property></widget></item>
+     <item><widget class="QPushButton" name="duplicatesButton"><property name="text"><string>Find Duplicates</string></property><property name="enabled"><bool>false</bool></property></widget></item>
+     <item><widget class="QPushButton" name="cancelButton"><property name="visible"><bool>false</bool></property><property name="text"><string>Cancel</string></property><property name="enabled"><bool>false</bool></property></widget></item>
+     <item><widget class="QPushButton" name="scanButton"><property name="text"><string>Select Directory</string></property></widget></item>
+     <item><widget class="QFrame" name="settingsDivider"><property name="frameShape"><enum>QFrame::VLine</enum></property></widget></item>
+     <item><widget class="QPushButton" name="settingsButton"><property name="toolTip"><string>Settings</string></property><property name="accessibleName"><string>Settings</string></property><property name="icon"><iconset resource="resources.qrc"><normaloff>:/images/settings.png</normaloff></iconset></property></widget></item>
+    </layout></widget></item>
+    <item><widget class="QSplitter" name="workspaceSplitter">
+     <property name="orientation"><enum>Qt::Vertical</enum></property>
+     <property name="childrenCollapsible"><bool>false</bool></property>
+     <widget class="QSplitter" name="splitter"><property name="orientation"><enum>Qt::Horizontal</enum></property><property name="handleWidth"><number>1</number></property><property name="childrenCollapsible"><bool>false</bool></property>
+     <widget class="QWidget" name="workspace"><layout class="QVBoxLayout" name="workspaceLayout" stretch="0,1,0"><property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property><property name="spacing"><number>0</number></property>
+      <item><widget class="QWidget" name="navigationFrame">
+       <property name="visible"><bool>false</bool></property>
+       <layout class="QHBoxLayout" name="navigationInset">
+        <property name="leftMargin"><number>24</number></property>
+        <property name="topMargin"><number>20</number></property>
+        <property name="rightMargin"><number>24</number></property>
+        <property name="bottomMargin"><number>0</number></property>
+        <item><widget class="QFrame" name="breadcrumb">
+         <layout class="QHBoxLayout" name="navigationLayout" stretch="0,0,1">
+          <property name="leftMargin"><number>8</number></property>
+          <property name="rightMargin"><number>14</number></property>
+          <property name="topMargin"><number>4</number></property>
+          <property name="bottomMargin"><number>4</number></property>
+          <item><widget class="QPushButton" name="homeButton">
+           <property name="accessibleName"><string>Home</string></property>
+           <property name="toolTip"><string>Return to Dashboard</string></property>
+           <property name="icon"><iconset resource="resources.qrc"><normaloff>:/images/home.png</normaloff></iconset></property>
+          </widget></item>
+          <item><widget class="QPushButton" name="upButton">
+           <property name="text"><string>Go Up</string></property>
+           <property name="enabled"><bool>false</bool></property>
+           <property name="icon"><iconset resource="resources.qrc"><normaloff>:/images/up.png</normaloff></iconset></property>
+          </widget></item>
+          <item><widget class="QLabel" name="pathLabel">
+           <property name="sizePolicy"><sizepolicy hsizetype="Ignored" vsizetype="Preferred"><horstretch>0</horstretch><verstretch>0</verstretch></sizepolicy></property>
+           <property name="textFormat"><enum>Qt::PlainText</enum></property>
+           <property name="textInteractionFlags"><set>Qt::TextSelectableByMouse</set></property>
+          </widget></item>
+         </layout>
+        </widget></item>
+        <item><spacer name="breadcrumbSpacer"><property name="orientation"><enum>Qt::Horizontal</enum></property><property name="sizeType"><enum>QSizePolicy::Minimum</enum></property></spacer></item>
+       </layout>
+      </widget></item>
+      <item><widget class="QStackedWidget" name="pages">
+       <widget class="QWidget" name="homePage"><layout class="QVBoxLayout" name="homeLayout" stretch="0,0,0,0,1"><property name="leftMargin"><number>40</number></property><property name="topMargin"><number>40</number></property><property name="rightMargin"><number>40</number></property><property name="bottomMargin"><number>0</number></property><property name="spacing"><number>28</number></property>
+        <item><widget class="QFrame" name="updateBanner"><property name="visible"><bool>false</bool></property><layout class="QHBoxLayout" name="updateLayout"><item><widget class="QLabel" name="updateBannerText"><property name="text"><string>Update Available</string></property></widget></item><item><widget class="QPushButton" name="installUpdate"><property name="text"><string>Install Update</string></property></widget></item></layout></widget></item>
+        <item><widget class="QLabel" name="welcomeLabel"><property name="text"><string>Select a Drive to Analyze</string></property><property name="alignment"><set>Qt::AlignCenter</set></property></widget></item>
+        <item><widget class="QListView" name="drivesView"><property name="viewMode"><enum>QListView::IconMode</enum></property><property name="resizeMode"><enum>QListView::Adjust</enum></property><property name="movement"><enum>QListView::Static</enum></property><property name="spacing"><number>0</number></property><property name="horizontalScrollBarPolicy"><enum>Qt::ScrollBarAlwaysOff</enum></property><property name="uniformItemSizes"><bool>true</bool></property><property name="wrapping"><bool>true</bool></property></widget></item>
+        <item alignment="Qt::AlignHCenter"><widget class="QPushButton" name="addFavoriteButton"><property name="text"><string>Add Network Share / Favorite</string></property><property name="icon"><iconset resource="resources.qrc"><normaloff>:/images/plus.png</normaloff></iconset></property></widget></item>
+        <item><spacer name="homeSpacer"><property name="orientation"><enum>Qt::Vertical</enum></property><property name="sizeHint" stdset="0"><size><width>0</width><height>0</height></size></property></spacer></item>
+       </layout></widget>
+       <widget class="QWidget" name="analysisPage"><layout class="QVBoxLayout" name="analysisLayout"><item><widget class="SunburstView" name="chart" native="true"/></item></layout></widget>
+      </widget></item>
+      <item><layout class="QHBoxLayout" name="statusLayout" stretch="1,0,0">
+       <property name="rightMargin"><number>10</number></property>
+       <property name="bottomMargin"><number>8</number></property>
+       <item><widget class="QLabel" name="statusLabel"><property name="visible"><bool>false</bool></property><property name="text"><string>Ready</string></property></widget></item>
+       <item alignment="Qt::AlignRight"><widget class="QPushButton" name="cancelDuplicateCheck">
+        <property name="visible"><bool>false</bool></property>
+        <property name="text"><string>Cancel Duplicate Check</string></property>
+       </widget></item>
+       <item alignment="Qt::AlignRight"><widget class="QPushButton" name="errorNotification">
+        <property name="visible"><bool>false</bool></property>
+        <property name="checkable"><bool>true</bool></property>
+        <property name="text"><string>Errors</string></property>
+       </widget></item>
+      </layout></item>
+     </layout></widget>
+     <widget class="QWidget" name="sidebar"><property name="minimumSize"><size><width>360</width><height>0</height></size></property><property name="maximumSize"><size><width>440</width><height>16777215</height></size></property><layout class="QVBoxLayout" name="sidebarLayout" stretch="3,2"><property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property><property name="spacing"><number>0</number></property>
+      <item><widget class="QFrame" name="contentsPanel"><layout class="QVBoxLayout" name="contentsPanelLayout" stretch="0,1,0"><property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property><property name="spacing"><number>0</number></property>
+       <item><widget class="QFrame" name="contentsHeading"><layout class="QVBoxLayout" name="contentsHeader"><property name="leftMargin"><number>20</number></property><property name="topMargin"><number>20</number></property><property name="rightMargin"><number>20</number></property><property name="bottomMargin"><number>16</number></property><property name="spacing"><number>4</number></property><item><widget class="QLabel" name="contentsTitle"><property name="text"><string>Contents</string></property></widget></item><item><widget class="QLabel" name="contentsSize"><property name="text"><string>0 B</string></property></widget></item></layout></widget></item>
+       <item><widget class="QWidget" name="contentsBody"><layout class="QVBoxLayout" name="contentsBodyLayout"><property name="leftMargin"><number>8</number></property><property name="topMargin"><number>4</number></property><property name="rightMargin"><number>8</number></property><property name="bottomMargin"><number>4</number></property><item><widget class="QTreeView" name="contentsView"><property name="uniformRowHeights"><bool>true</bool></property><property name="alternatingRowColors"><bool>true</bool></property><property name="headerHidden"><bool>true</bool></property><property name="visible"><bool>false</bool></property><property name="rootIsDecorated"><bool>false</bool></property><property name="sortingEnabled"><bool>false</bool></property><property name="dragEnabled"><bool>true</bool></property><property name="selectionBehavior"><enum>QAbstractItemView::SelectRows</enum></property></widget></item></layout></widget></item>
+       <item><widget class="QWidget" name="contentsActionPanel"><property name="visible"><bool>false</bool></property><layout class="QHBoxLayout" name="contentsActions"><property name="leftMargin"><number>14</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>14</number></property><property name="bottomMargin"><number>8</number></property><item><widget class="QPushButton" name="queueContentsButton"><property name="text"><string>Queue Selected</string></property><property name="enabled"><bool>false</bool></property></widget></item><item><widget class="QPushButton" name="revealContentsButton"><property name="text"><string>Reveal Selected</string></property><property name="enabled"><bool>false</bool></property></widget></item></layout></widget></item>
+      </layout></widget></item>
+      <item><widget class="QFrame" name="queuePanel"><layout class="QVBoxLayout" name="queuePanelLayout" stretch="0,1,0"><property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property><property name="spacing"><number>0</number></property>
+       <item><widget class="QFrame" name="queueHeading"><layout class="QHBoxLayout" name="queueHeader" stretch="0,0,1"><property name="leftMargin"><number>16</number></property><property name="topMargin"><number>15</number></property><property name="rightMargin"><number>16</number></property><property name="bottomMargin"><number>15</number></property><item><widget class="QLabel" name="queueIcon"><property name="pixmap"><pixmap resource="resources.qrc">:/images/trash.png</pixmap></property></widget></item><item><widget class="QLabel" name="queueTitle"><property name="text"><string>QUEUE (0)</string></property></widget></item><item><widget class="QLabel" name="queueSize"><property name="text"><string>0 B</string></property><property name="alignment"><set>Qt::AlignRight|Qt::AlignVCenter</set></property></widget></item></layout></widget></item>
+       <item><widget class="QWidget" name="queueBody"><layout class="QVBoxLayout" name="queueBodyLayout">
+        <property name="leftMargin"><number>7</number></property>
+        <property name="topMargin"><number>4</number></property>
+        <property name="rightMargin"><number>7</number></property>
+        <property name="bottomMargin"><number>4</number></property>
+        <item><widget class="QListView" name="queueView">
+         <property name="accessibleName"><string>Deletion queue</string></property>
+         <property name="acceptDrops"><bool>true</bool></property>
+         <property name="dragDropMode"><enum>QAbstractItemView::DropOnly</enum></property>
+         <property name="defaultDropAction"><enum>Qt::CopyAction</enum></property>
+         <property name="verticalScrollMode"><enum>QAbstractItemView::ScrollPerPixel</enum></property>
+         <property name="contextMenuPolicy"><enum>Qt::ActionsContextMenu</enum></property>
+         <property name="mouseTracking"><bool>true</bool></property>
+         <property name="spacing"><number>5</number></property>
+         <property name="uniformItemSizes"><bool>true</bool></property>
+        </widget></item>
+       </layout></widget></item>
+       <item><widget class="QFrame" name="queueFooter"><layout class="QHBoxLayout" name="deleteLayout"><property name="leftMargin"><number>14</number></property><property name="topMargin"><number>14</number></property><property name="rightMargin"><number>14</number></property><property name="bottomMargin"><number>14</number></property><item><widget class="QPushButton" name="trashButton"><property name="text"><string>Send To Trash</string></property><property name="enabled"><bool>false</bool></property></widget></item><item><widget class="QPushButton" name="deleteButton"><property name="text"><string>Delete</string></property><property name="enabled"><bool>false</bool></property></widget></item></layout></widget></item>
+      </layout></widget></item>
+     </layout></widget>
+     </widget>
+     <widget class="QFrame" name="errorPanel">
+      <property name="visible"><bool>false</bool></property>
+      <layout class="QVBoxLayout" name="errorPanelLayout">
+       <item><layout class="QHBoxLayout" name="errorPanelHeader" stretch="1,0">
+        <item><widget class="QLabel" name="errorPanelTitle"><property name="text"><string>Error Log</string></property></widget></item>
+        <item><widget class="QPushButton" name="closeErrorPanel"><property name="text"><string>Close</string></property></widget></item>
+       </layout></item>
+       <item><widget class="QPlainTextEdit" name="errorLog">
+        <property name="readOnly"><bool>true</bool></property>
+        <property name="lineWrapMode"><enum>QPlainTextEdit::NoWrap</enum></property>
+        <property name="accessibleName"><string>Error Log</string></property>
+       </widget></item>
+      </layout>
+     </widget>
+    </widget></item>
+   </layout>
+  </widget>
+  <action name="revealQueueAction"><property name="text"><string>Reveal in File Manager</string></property></action>
+  <action name="removeQueueAction"><property name="text"><string>Remove from Queue</string></property></action>
+ </widget>
+ <customwidgets><customwidget><class>SunburstView</class><extends>QWidget</extends><header>widgets/sunburstview.h</header><container>1</container></customwidget></customwidgets>
+ <resources><include location="resources.qrc"/></resources>
+ <connections/>
+</ui>

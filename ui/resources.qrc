@@ -1,0 +1,33 @@
+<RCC>
+ <qresource prefix="/images">
+  <file alias="icon.ico">icons/icon.ico</file>
+  <file alias="drive.png">icons/drive.png</file>
+  <file alias="drive@2x.png">icons/drive@2x.png</file>
+  <file alias="favorite.png">icons/favorite.png</file>
+  <file alias="favorite@2x.png">icons/favorite@2x.png</file>
+  <file alias="moon.png">icons/moon.png</file>
+  <file alias="moon@2x.png">icons/moon@2x.png</file>
+  <file alias="plus.png">icons/plus.png</file>
+  <file alias="plus@2x.png">icons/plus@2x.png</file>
+  <file alias="settings.png">icons/settings.png</file>
+  <file alias="settings@2x.png">icons/settings@2x.png</file>
+  <file alias="sun.png">icons/sun.png</file>
+  <file alias="sun@2x.png">icons/sun@2x.png</file>
+  <file alias="trash.png">icons/trash.png</file>
+  <file alias="trash@2x.png">icons/trash@2x.png</file>
+  <file alias="app.png">icons/app.png</file>
+  <file alias="app@2x.png">icons/app@2x.png</file>
+  <file alias="home.png">icons/home.png</file>
+  <file alias="home@2x.png">icons/home@2x.png</file>
+  <file alias="up.png">icons/up.png</file>
+  <file alias="up@2x.png">icons/up@2x.png</file>
+  <file alias="folder.png">icons/folder.png</file>
+  <file alias="folder@2x.png">icons/folder@2x.png</file>
+  <file alias="file.png">icons/file.png</file>
+  <file alias="file@2x.png">icons/file@2x.png</file>
+  <file alias="check.png">icons/check.png</file>
+  <file alias="check@2x.png">icons/check@2x.png</file>
+  <file alias="dash.png">icons/dash.png</file>
+  <file alias="dash@2x.png">icons/dash@2x.png</file>
+ </qresource>
+</RCC>

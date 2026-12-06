@@ -1,43 +1,39 @@
-[Setup]
-; Application metadata
-AppName=File Destroyer
-AppVersion=1.1.28
-AppPublisher=Jeremy Laughlin
-AppPublisherURL=info@aklaughlin.com
+#ifndef StageDir
+#define StageDir "build\native-stage"
+#endif
 
-; Installation path
+[Setup]
+AppName=File Destroyer
+AppVersion=1.1.30
+AppPublisher=Jeremy Laughlin
 DefaultDirName={localappdata}\Programs\File Destroyer
 PrivilegesRequired=lowest
 DefaultGroupName=File Destroyer
-
-; The output file you will distribute to users
+DisableProgramGroupPage=yes
 OutputDir=installer_output
-OutputBaseFilename=FileDestroyer_Setup
-SetupIconFile=static\images\icon.ico
-UninstallDisplayIcon={app}\static\images\icon.ico
-
-; Compression settings for a smaller installer footprint
+OutputBaseFilename=FileDestroyer_Qt_Setup
+SetupIconFile=ui\icons\icon.ico
+UninstallDisplayIcon={app}\bin\FileDestroyer.exe
 Compression=lzma2/ultra64
 SolidCompression=yes
 ArchitecturesInstallIn64BitMode=x64
-
-; Remove the legacy "Select Start Menu Folder" wizard page
-DisableProgramGroupPage=yes
-DisableDirPage=no
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a &desktop icon"; GroupDescription: "Additional icons:"; Flags: unchecked
 
 [Files]
-Source: "FileDestroyer.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "main.py"; DestDir: "{app}"; Flags: ignoreversion
-Source: "src\*"; DestDir: "{app}\src"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "static\*"; DestDir: "{app}\static"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: ".venv\*"; DestDir: "{app}\.venv"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\File Destroyer"; Filename: "{app}\FileDestroyer.exe"; IconFilename: "{app}\static\images\icon.ico"
-Name: "{autodesktop}\File Destroyer"; Filename: "{app}\FileDestroyer.exe"; IconFilename: "{app}\static\images\icon.ico"
+Name: "{autoprograms}\File Destroyer"; Filename: "{app}\bin\FileDestroyer.exe"
+Name: "{autodesktop}\File Destroyer"; Filename: "{app}\bin\FileDestroyer.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\FileDestroyer.exe"; Flags: nowait
+Filename: "{app}\bin\FileDestroyer.exe"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\bin\FileDestroyer.exe"; Flags: nowait; Check: IsUpdate
+
+[Code]
+function IsUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:UPDATEPATH|}') <> '';
+end;

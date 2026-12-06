@@ -1,87 +1,41 @@
 # File Destroyer
 
-File Destroyer is a modern, cross-platform disk visualization and cleanup utility designed for airgapped or offline environments. It analyzes file systems, detects duplicate files, and provides a stunning ECharts-powered sunburst visualization of disk usage.
+The application requires C++20, CMake 3.21 or newer and Qt Widgets 6.6.1 or newer. Qt Test is also required when tests are enabled.
 
-## Architecture
+## Qt Creator
 
-File Destroyer operates on a decoupled architecture, bridging a beautiful HTML/JS/CSS frontend with a robust Python backend via PyWebView.
+Open [CMakeLists.txt](CMakeLists.txt) in Qt Creator. Select a desktop kit with Qt 6.6.1 or newer, then choose **File Destroyer Debug** or **File Destroyer Release** from the presets and build the **FileDestroyer** target. The presets also work from the command line when run from the repository root.
 
-```mermaid
-graph TD
-    UI[Frontend UI<br/>HTML/JS/ECharts] <-->|REST API / JSON| Flask[Flask Web Server<br/>web_app_api_handler.py]
-
-    Flask --> Scanner[Disk Scanner<br/>disk_scanner.py]
-    Flask --> Dupes[Duplicate Finder<br/>duplicate_finder.py]
-    Flask --> Updater[Update Manager<br/>update_manager.py]
-
-    Scanner --> OS[OS Abstraction Layer<br/>os_utils.py]
-    Updater --> OS
-    Flask --> OS
-
-    OS --> Win32[Windows OS]
-    OS --> macOS[macOS]
-    OS --> Linux[Linux]
-
-    PyWebView[PyWebView / main.py] -.->|Hosts & Renders| UI
+```sh
+cmake --preset debug
+cmake --build --preset debug
+ctest --preset debug
 ```
 
-### Core Components
-- **`main.py`**: The application entry point. Initializes the Werkzeug background thread, hooks up PyWebView, and manages graceful shutdowns.
-- **`web_app_api_handler.py`**: The Flask application that routes REST API calls and serves static assets.
-- **`os_utils.py`**: A cross-platform abstraction layer that handles file exploration, dialog pickers, and OS-specific scripts, completely decoupling business logic from `sys.platform`.
-- **`update_manager.py`**: A dedicated orchestrator for the complex, multi-stage self-update process (downloading zips, extracting, batch scripting, and restarting).
-- **`disk_scanner.py`**: An incredibly fast, multi-threaded disk crawler.
-- **`duplicate_finder.py`**: Background engine that calculates secure cryptographic hashes (MD5/SHA256 fallback) to detect duplicate files across the system.
+## Source layout
 
-## Developer Setup
+| Directory | Responsibility |
+| --- | --- |
+| `src/app` | Entry point, main window, and application settings |
+| `src/analysis` | Disk traversal, scan data, duplicate detection, and empty-folder detection |
+| `src/models` | Qt models for the scan results and deletion queue |
+| `src/dialogs` | Dialog controllers |
+| `src/widgets` | Charts, drive cards, and item delegates |
+| `src/platform` | Filesystem operations, volume probes, and file-manager integration |
+| `src/updates` | Update discovery and staging |
+| `ui` | Qt Designer forms and application resources |
 
-This project uses `uv` for lightning-fast dependency management.
+## Command-line build
 
-1. Ensure you have `uv` installed (`pip install uv`).
-2. Clone the repository and navigate into the root directory.
-3. Sync dependencies:
-   ```bash
-   uv sync
-   ```
-4. Run the application in development mode:
-   ```bash
-   uv run python main.py
-   ```
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
+cmake --build build
+ctest --test-dir build --output-on-failure
+./build/FileDestroyer
+```
 
-### Logging
-During development, logs are output directly to standard output.
-In production, logs are securely rotated at 5MB and stored in:
-- **Windows**: `%APPDATA%\FileDestroyer\app.log`
+A local staging directory can be created with `cmake --install build --prefix /path/to/staging`. On Linux this stages the executable, application license, Qt libraries, and Qt plugins. `patchelf` is used when available to set plugin runtime paths. On Windows, configure with a Qt-enabled CMake environment, build with the desired configuration, and run `cmake --install build --config Release --prefix C:/path/to/staging`. The Windows install step invokes Qt deployment to collect runtime dependencies. The native build, tests, staged install, and offscreen launch have been verified on Linux with Qt 6.12.1. The Inno Setup script is `installer.iss` and expects a staged tree in `build/native-stage` unless `StageDir` is overridden. Windows staging, installer execution, upgrade migration, and Qt licensing fulfillment require validation before distribution. Qt license files are included when found; the licenses and source obligations of all bundled components still need review.
 
-## Deployment & Packaging
+The application scans a selected folder in a background thread, displays file sizes in a sunburst and directory list, and accepts items dragged to a queue. The status shows scan progress and any errors, with details available in the error log. The landing page displays capacity cards for mounted drives and checks saved favorites for availability and capacity with up to four background checks at a time. Click a card or directory to open it. Click a directory segment to open it, or click Other to zoom into the smaller items grouped in that slice. Contents lists every item in the group. The Home, Go Up, Cancel, theme and queue removal controls are available. Selected contents and queue items can be revealed in the system file manager. File Types opens a chart and table of category sizes for the completed scan. Find Duplicates hashes matching-size files on demand and retains the verified groups for the current scan. Settings can enable a cancellable duplicate check after each scan. Empty Folders opens with the current scan’s results and can reveal, queue, or permanently delete checked folders. Use Scan Again in Empty Folders to refresh the list from disk. Favorites and the update folder use the existing FileDestroyer JSON configuration, and the Qt theme preference is saved there.
 
-File Destroyer is distributed as a bundled Python environment (using `.venv`) wrapped by a native C# launcher, bypassing the need for slow extracting bundlers like PyInstaller.
-
-### 1. Build the Native Launcher
-
-We use a small C# wrapper (`FileDestroyer.exe`) that silently launches the background Python process without displaying a console window.
-1. Ensure your Python environment is set up.
-2. Run `python build_launcher.py`.
-3. This compiles `launcher.cs` into `FileDestroyer.exe` using the standard `.NET` compiler included in Windows (`csc.exe`).
-
-### 2. Create the Installer (Windows Only)
-
-You have two pathways to create the final distributable installer:
-
-#### Pathway A: Custom Native C# Setup (Recommended for Corporate/Airgapped)
-This pathway uses a custom-built, 100% native C# installer that requires zero external dependencies (no InnoSetup required). It packages the entire application into a `.zip` and embeds it directly into the setup executable.
-1. Ensure `FileDestroyer.exe` has been built via `build_launcher.py`.
-2. Run `python build_csharp_installer.py`.
-3. The script will bundle the `.venv`, static assets, and source code into a `payload.zip`.
-4. It will then compile the setup wizard UI, embedding the `.zip` as a resource.
-5. The final distributable installer will be output to `installer_output\FileDestroyer_Native_Setup.exe`.
-
-#### Pathway B: Inno Setup
-If you are in an environment that permits third-party installer software, you can use the traditional Inno Setup pathway.
-1. Download and install [Inno Setup 7+](https://jrsoftware.org/isinfo.php).
-2. Ensure `FileDestroyer.exe` has been built via `build_launcher.py`.
-3. Open the `installer.iss` file located in the root of the repository.
-4. Click the **Compile** button in the Inno Setup IDE.
-5. The installer will be generated in the `installer_output` folder.
-
-Both installers include proper Desktop shortcuts, Start Menu registry entries, and an uninstaller.
+On Unix, the scan reports allocated disk space, tracks logical lengths separately, skips symbolic links and other filesystem devices, and counts hard-linked files once. On Windows, it uses logical file lengths and skips reparse points. When scanning a volume root, the chart includes reported used space that the scanner cannot attribute to files. The chart and contents are updated during scanning. The queue shows estimated scanned bytes without double-counting overlapping paths and requests confirmation for protected locations. Trash and permanent deletion operate on confirmed queue targets and remove successful results from the current scan in place. Empty-folder results are rechecked before removal or movement to trash. Overlapping selections are processed from the deepest item upward, and a failed child prevents removal of its queued ancestors. The application checks update_info.json at startup and when returning Home. The native version currently uses 1.1.30 as its release baseline. Installer updates can be staged with progress and cancellation, then launched after confirmation when the manifest includes `"target": "qt"`, `"update_type": "installer"`, and the installer filename in `"file"`. This target identifies packages made for the native application. Legacy ZIP update payloads target the Python application and require manual migration; native ZIP updates are not yet supported. Scanned sizes can become stale as files change. Windows cleanup behavior has not yet been verified.

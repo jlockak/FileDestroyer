@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0"><class>ContentsMenu</class>
+ <widget class="QMenu" name="ContentsMenu">
+  <property name="title"><string>Contents</string></property>
+  <addaction name="queueAction"/><addaction name="revealAction"/>
+  <action name="queueAction"><property name="text"><string>Add to Queue</string></property></action>
+  <action name="revealAction"><property name="text"><string>Reveal in File Manager</string></property></action>
+ </widget><resources/><connections/>
+</ui>

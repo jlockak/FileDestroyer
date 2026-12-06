@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>SettingsDialog</class>
+ <widget class="QDialog" name="SettingsDialog">
+  <property name="windowTitle">
+   <string>Settings</string>
+  </property>
+  <property name="minimumSize">
+   <size>
+    <width>480</width>
+    <height>0</height>
+   </size>
+  </property>
+  <layout class="QVBoxLayout" name="layout">
+   <property name="spacing">
+    <number>12</number>
+   </property>
+   <property name="bottomMargin">
+    <number>22</number>
+   </property>
+   <property name="rightMargin">
+    <number>22</number>
+   </property>
+   <property name="topMargin">
+    <number>22</number>
+   </property>
+   <property name="leftMargin">
+    <number>22</number>
+   </property>
+   <item>
+    <widget class="QLabel" name="title">
+     <property name="dialogRole" stdset="0">
+      <string notr="true">title</string>
+     </property>
+     <property name="text">
+      <string>Settings</string>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QLabel" name="updateLabel">
+     <property name="text">
+      <string>Update Network Folder Path</string>
+     </property>
+     <property name="buddy">
+      <cstring>updatePath</cstring>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QLineEdit" name="updatePath">
+     <property name="placeholderText">
+      <string>Path to update folder</string>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QLabel" name="description">
+     <property name="wordWrap">
+      <bool>true</bool>
+     </property>
+     <property name="dialogRole" stdset="0">
+      <string notr="true">muted</string>
+     </property>
+     <property name="text">
+      <string>Folder containing update_info.json.</string>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QCheckBox" name="autoCheckDuplicates">
+     <property name="text"><string>Check for duplicates after each scan</string></property>
+     <property name="toolTip"><string>Reads candidate file contents in the background after the disk scan.</string></property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QLabel" name="versionLabel">
+     <property name="wordWrap">
+      <bool>true</bool>
+     </property>
+     <property name="dialogRole" stdset="0">
+      <string notr="true">muted</string>
+     </property>
+     <property name="text">
+      <string>Application Version: 1.1.30</string>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QLabel" name="updateStatus">
+     <property name="wordWrap">
+      <bool>true</bool>
+     </property>
+     <property name="dialogRole" stdset="0">
+      <string notr="true">muted</string>
+     </property>
+     <property name="text">
+      <string />
+     </property>
+    </widget>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="settingsActions">
+     <item>
+      <widget class="QPushButton" name="aboutQt">
+       <property name="text">
+        <string>About Qt</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="checkUpdates">
+       <property name="text">
+        <string>Check for Updates</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <spacer name="settingsActionsSpacer">
+       <property name="orientation">
+        <enum>Qt::Horizontal</enum>
+       </property>
+      </spacer>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <widget class="QFrame" name="dialogFooter">
+     <layout class="QHBoxLayout" name="footerLayout">
+      <property name="spacing">
+       <number>8</number>
+      </property>
+      <property name="bottomMargin">
+       <number>0</number>
+      </property>
+      <property name="rightMargin">
+       <number>0</number>
+      </property>
+      <property name="topMargin">
+       <number>12</number>
+      </property>
+      <property name="leftMargin">
+       <number>0</number>
+      </property>
+      <item>
+       <widget class="QDialogButtonBox" name="buttons">
+         <property name="dialogRole" stdset="0"><string notr="true">formButtons</string></property>
+        <property name="standardButtons">
+         <set>QDialogButtonBox::Cancel|QDialogButtonBox::Save</set>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <resources />
+ <connections />
+</ui>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0"><class>FavoriteMenu</class>
+ <widget class="QMenu" name="FavoriteMenu">
+  <property name="title"><string>Favorite</string></property>
+  <addaction name="removeAction"/>
+  <action name="removeAction"><property name="text"><string>Remove Favorite</string></property></action>
+ </widget><resources/><connections/>
+</ui>

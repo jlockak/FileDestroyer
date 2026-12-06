@@ -1,12 +1,24 @@
-# Python-generated files
-__pycache__/
-*.py[oc]
+# CMake build directories and generated files
 build/
-dist/
-wheels/
-*.egg-info
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+CTestTestfile.cmake
+compile_commands.json
 
-# Virtual environments
-.venv
+# Qt Creator and local CMake presets
+CMakeLists.txt.user*
+*.pro.user*
+*.qbs.user*
+CMakeUserPresets.json
 
+# Build and installer output
+installer_output/
+*.o
+*.obj
+*.pdb
+*.ilk
+
+# Local application settings
 disk_analyzer_config.json
